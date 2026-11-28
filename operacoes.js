@@ -14,23 +14,19 @@ const agendaOperacoes = [
         inicio: "2026-12-01",
         fim: "2027-01-04"
     },
-    {
-        nome: "Op. PROVIAVIDAS II 3A",
-        inicio: "2026-09-15",
-        fim: "2026-09-26"
+   {
+        nome: "Op. Força Total",
+        inicio: "2026-11-27",
+        fim: "2026-11-28"
     },
     
     {
         nome: "Op. Integração 14",
         inicio: "2026-09-25",
         fim: "2026-09-27"
-    },
-
-    {
-        nome: "Op. Força TOtal",
-        inicio: "2026-09-25",
-        fim: "2026-09-26"
     }
+
+    
     // Para adicionar mais, basta colocar uma vírgula no fechamento da chave } e criar um novo bloco.
 ];
 
