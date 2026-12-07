@@ -100,6 +100,7 @@ flowchart TD
 | **`leitura_assuncao_servico`** | Backend do formulário de Assunção e Encerramento (Web App). Grava em `Registro_Plantao` e `Guarnicao_Policial`. | ID: `1w4Dh_aVw_RTF1yQPe61cvpK4YS1DA6m7KDF-im7WSgr4X0zIP1rOABCZ`<br>URL: `https://script.google.com/macros/s/AKfycbxrsLCvIjjtNhvok4eSDc01lUkwmsWHzv-lM9mElwbo3xbUWQNu08yPbUJGSnO07jE/exec` | Gerenciado via CLI **`clasp`** na pasta `scripts/leitura_assuncao_servico/` |
 | **`Backend Eventos & Auth`** | Fornece API JSON de eventos/SS e valida autorização de e-mails via Google Groups ou aba `Autorizados`. | URL: `https://script.google.com/macros/s/AKfycbwHoaSSDn417xzEBtawLg_wTjC3saLZ4KFSCKlIdM-M8ZDldH3S_Rnx8PL-VxqEbzvv/exec` | Código de referência arquivado em `contexto/codigo.gs` |
 | **`Receptor Resumo Diário`** | Recebe submissões POST do formulário principal de ocorrências (`index.html`) e grava linha na planilha. | URL: `https://script.google.com/macros/s/AKfycbzH1s1BBWHp_PtuUwNKNS2Ys3dwS5-h2o6hrFqWPYeoZjGL-tx_w-4bLgEUV2lx04pr/exec` | Configurado diretamente no `index.html` |
+| **`ApiSync.gs` (Policial Padrão)** | Ponte somente-leitura da escala/efetivo e leitura/carimbo verde (`PROCESSADO`) das abas operacionais na Planilha `Equipe de Serviço e Policial Padrão`. | ID: `17nhZrlgqQJJd38NhCme3KyOsbKgqGTipXWehKX6g__klsu_91pt0GKKc`<br>URL: `https://script.google.com/macros/s/AKfycbwhI8qqsJoFCG4DgDeYO4vvbp2Mjr3EvT76DD4_bY00N8scametDHi7P06PIgVioCTpAg/exec` | Gerenciado via **`clasp`** no workspace `policial-padrao` (`ApiSync.gs` / `apps-script/`) |
 
 ---
 
@@ -176,3 +177,40 @@ Para replicar este ecossistema em outra OPM (Batalhão, Companhia Independente, 
 2. Substitua o `CLIENT_ID_GOOGLE`, `SCRIPT_API_URL` e `GOOGLE_SCRIPT_URL` no `index.html` e `eventos/index.html`.
 3. Configure o GitHub Pages na branch `main`.
 4. (Opcional) Configure seu domínio próprio no arquivo `CNAME`.
+
+---
+
+## 7. Portal `zerog.com.br` e Módulo "Policial Padrão" (Atualização)
+
+### 🌐 Mapa de URLs e Status de Publicação
+
+| Sistema / Módulo | URL Planejada / Ativa | Hospedagem / Tecnologia | Status |
+|---|---|---|---|
+| **Portal Inicial (Hub ZeroG)** | `https://zerog.com.br/` *(ativo em [`https://zerog-hub.web.app/`](https://zerog-hub.web.app/))* | Firebase Hosting Multisite (`portal-zerog`, site `zerog-hub`) — Dev Bento Dark + Neon (`#57F2ED`/`#4AFFFA`), 4 categorias | ✅ No ar em `zerog-hub.web.app` / aguardando DNS `zerog.com.br` |
+| **Categoria: Sistemas Policiais** | `https://zerog.com.br/policial` *(ativo em `/policial`)* | Firebase Hosting (`zerog-hub`) — tema Azul Petróleo PMMS | ✅ No ar em `zerog-hub.web.app/policial` |
+| **Categoria: Projetos Pessoais** | `https://zerog.com.br/pessoais` *(ativo em `/pessoais`)* | Firebase Hosting (`zerog-hub`) — tema Verde Neon | ✅ No ar em `zerog-hub.web.app/pessoais` |
+| **Categoria: Sistemas da Escola** | `https://zerog.com.br/escola` *(ativo em `/escola`)* | Firebase Hosting (`zerog-hub`) — tema Azul Neon | ✅ No ar em `zerog-hub.web.app/escola` |
+| **Categoria: Projetos Comerciais** | `https://zerog.com.br/comerciais` *(ativo em `/comerciais`)* | Firebase Hosting (`zerog-hub`) — tema Âmbar/Dourado Neon | ✅ No ar em `zerog-hub.web.app/comerciais` (linka o AVA) |
+| **Portal ZeroG — AVA de Aulas** | [`https://portal-zerog.web.app/login`](https://portal-zerog.web.app/login) *(futuro: `ava.zerog.com.br`)* | Firebase Hosting site padrão (`portal-zerog`) + Repo `ProjectSelus/PortalZeroG` + Firestore (`Users`, `Modulos`, `Lessons`, `Auditoria`) | ✅ No ar (preservado via Multisite) |
+| **Resumo Diário da Viatura** | [`https://relatorio.zerog.com.br/`](https://relatorio.zerog.com.br/) | GitHub Pages (`14cipm-oficial/form_whats`) — `CNAME -> projectselus.github.io` | ✅ No ar |
+| **Escala & Solicitações de Serviço (SS)** | [`https://relatorio.zerog.com.br/eventos`](https://relatorio.zerog.com.br/eventos) | GitHub Pages (`14cipm-oficial/form_whats/eventos`) | ✅ No ar |
+| **Assunção & Encerramento de Plantão** | `https://zerog.com.br/assuncao` *(ativo em `zerog-hub.web.app/assuncao`, redirect 302)* | Firebase Hosting Redirect (`zerog-hub`) -> Google Apps Script (`leitura_assuncao_servico`) | ✅ No ar |
+| **Policial Padrão (Gestão P3 & Auditoria)** | `https://zerog.com.br/policial-padrao` *(ativo em `zerog-hub.web.app/policial-padrao`)* | React + Vite + TypeScript (`policial-padrao`) buildado em `portal-zerog/public/policial-padrao/` + Firebase | ✅ No ar em `zerog-hub.web.app/policial-padrao` |
+| **Policial Padrão — Placar da Tropa (Consulta)** | `https://zerog.com.br/policial-padrao/placar` *(ativo em `zerog-hub.web.app/policial-padrao/placar`)* | SPA React (`/placar`) com snapshot sanitizado + Login Google validado em `14cipm-geral@googlegroups.com` | ✅ No ar em `zerog-hub.web.app/policial-padrao/placar` |
+
+### 🔥 Infraestrutura Firebase Compartilhada (`portal-zerog`)
+* **Projeto Firebase:** `portal-zerog` (Plano Blaze — dentro das cotas diárias gratuitas do Firestore).
+* **Banco Principal:** Cloud Firestore `(default)` na região `southamerica-east1` (São Paulo).
+* **Isolamento de Coleções do Policial Padrão (prefixo `pp_`):**
+  * `pp_config` (`regras`) — Pesos, corte de plantão (`08:00`) e listas de eventos.
+  * `pp_efetivo` — Cadastro base do efetivo (`todo_efetivo`), sincronizado de forma incremental.
+  * `pp_plantoes` — Turnos e guarnições embutidas (sincronização incremental + cadastro/edição manual na interface).
+  * `pp_lotes_importacao` — Máquina de estados dos lotes importados e estornos.
+  * `pp_eventos_pontuaveis` — Ocorrências deduplicadas (Abordagens, AITs, ARVs, CADG) com vínculo por turno.
+  * `pp_ranking_publico` — Snapshots mensais sanitizados (`{YYYY-MM}` e `_indice`) para consulta leve da tropa em `/policial-padrao/placar` (sem matrícula, nome completo ou dados sensíveis).
+* **Autenticação:** Firebase Authentication (`E-mail/Senha` para gestores P3 em `/policial-padrao`; `GoogleAuthProvider` + validação `14cipm-geral@googlegroups.com` para consulta da tropa em `/policial-padrao/placar`).
+
+### 📌 Roadmap Planejado: Integração CPP PROMUSE (`cpp-controle-promuse-pm`) → Policial Padrão
+* **Objetivo:** Substituir/complementar a apuração manual e do CADG para **Fiscalizações de MPU (`MPU_FISCALIZADA`)** usando diretamente o módulo **M13 (Relatórios)** do sistema `cpp-controle-promuse-pm` (projeto `cpp-promuse-pmms`).
+* **Princípio de Sigilo (LGPD / ADR-0004):** O relatório exportado pelo PROMUSE para o Policial Padrão deve conter exclusivamente dados operacionais sanitizados (`ID_Evento`, `Data/Hora`, `OPM/Município`, `Equipe/Militares`, `Tipo`, `Houve_Descumprimento`, `Validado`), sem expor nomes de vítimas, endereços ou dados sigilosos do processo judicial.
+* **Status:** Anotado para implementação conjunta após a conclusão do M12/M13 no `cpp-controle-promuse-pm` (enquanto isso, o Policial Padrão aceita tanto o CADG quanto Lançamentos Manuais Avulsos na aba Auditoria).
