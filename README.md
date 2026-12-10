@@ -9,7 +9,7 @@ Sistema web mobile-first desenvolvido para a **14ª Companhia Independente de Po
 | Módulo | Acesso | Descrição |
 |---|---|---|
 | **Resumo Diário de Ocorrências** | [relatorio.zerog.com.br](https://relatorio.zerog.com.br) | Formulário de produtividade da viatura com validações automáticas, detalhamento de veículos, mandados e envio para o WhatsApp e planilha. |
-| **Assunção e Encerramento (Plantão)** | [Web App de Plantão](https://script.google.com/macros/s/AKfycbxrsLCvIjjtNhvok4eSDc01lUkwmsWHzv-lM9mElwbo3xbUWQNu08yPbUJGSnO07jE/exec) | Cadastro da guarnição (CMT, motorista, patrulheiro, despachante), controle de KM, registro de produtividade e alimentação automática do "Policial Padrão". |
+| **Assunção e Encerramento (Plantão)** | [zerog.com.br/assuncao](https://zerog.com.br/assuncao) | Cadastro da guarnição (CMT, motorista, patrulheiro, despachante), controle de KM, registro de produtividade e alimentação automática do "Policial Padrão". |
 | **Painel de Eventos e Escalas (SS)** | [relatorio.zerog.com.br/eventos](https://relatorio.zerog.com.br/eventos) | Painel das Solicitações de Serviço (SS) e policiamento escolar com alarme sonoro aos 20 minutos de antecedência e geração de impressão. |
 
 ---

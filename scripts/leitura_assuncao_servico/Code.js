@@ -188,13 +188,6 @@ const EFETIVO_OFICIAL_PADRAO = [
     "telefone": "(67) 99120-7582"
   },
   {
-    "nome": "CAP NEURI",
-    "nomeGuerra": "NEURI",
-    "nomeCompleto": "NEURI LUIZ ROSENI",
-    "cidade": "IGUATEMI",
-    "telefone": "(67) 99120-7582"
-  },
-  {
     "nome": "CB BELMIRO",
     "nomeGuerra": "BELMIRO",
     "nomeCompleto": "REGINALDO BELMIRO MENDES",
@@ -701,18 +694,21 @@ function obterPlanilha_() {
   return SpreadsheetApp.openById(ID_PLANILHA_CONTROLE);
 }
 
+function normalizarPlaca_(placa) {
+  return String(placa || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 function getDadosIniciais() {
   try {
     const ss = obterPlanilha_();
     const efetivo = listarEfetivo_(ss);
-    const turnosAbertos = listarTurnosAbertos_(ss);
-    const historico = obterHistoricoPlantao_(ss);
+    const dadosPlantao = obterDadosPlantao_(ss);
     return { 
       sucesso: true,
       efetivo: (efetivo && efetivo.length >= 10) ? efetivo : EFETIVO_OFICIAL_PADRAO, 
-      turnosAbertos: turnosAbertos || [],
-      kmPorVtr: (historico && historico.kmPorVtr) || {},
-      equipesPorCmt: (historico && historico.equipesPorCmt) || {}
+      turnosAbertos: dadosPlantao.turnosAbertos || [],
+      kmPorVtr: dadosPlantao.kmPorVtr || {},
+      equipesPorCmt: dadosPlantao.equipesPorCmt || {}
     };
   } catch (err) {
     Logger.log('Erro em getDadosIniciais: ' + err.toString());
@@ -769,18 +765,28 @@ function listarEfetivo_(ss) {
   return lista;
 }
 
-function listarTurnosAbertos_(ss) {
+/**
+ * Lê Registro_Plantao em uma única chamada e retorna turnos abertos,
+ * último KM por viatura (placa normalizada e original) e última guarnição por CMT.
+ */
+function obterDadosPlantao_(ss) {
   const sheet = ss.getSheetByName(ABA_PLANTAO);
-  if (!sheet || sheet.getLastRow() < 2) return [];
+  const turnosAbertos = [];
+  const kmPorVtr = {};
+  const equipesPorCmt = {};
+
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { turnosAbertos: turnosAbertos, kmPorVtr: kmPorVtr, equipesPorCmt: equipesPorCmt };
+  }
 
   const dados = sheet.getDataRange().getValues();
-  const abertos = [];
 
+  // 1. Coleta turnos em andamento (ordem cronológica invertida para mostrar os mais recentes primeiro)
   for (let i = 1; i < dados.length; i++) {
     const status = String(dados[i][22] || '').trim();
     if (status === 'Em andamento') {
       const dataBr = formatarDataCelula_(dados[i][1]);
-      abertos.push({
+      turnosAbertos.push({
         idTurno: String(dados[i][0]),
         data: dataBr,
         fracao: String(dados[i][3]),
@@ -791,32 +797,21 @@ function listarTurnosAbertos_(ss) {
       });
     }
   }
-  return abertos.reverse();
-}
+  turnosAbertos.reverse();
 
-/**
- * Varre o histórico de plantões para obter o último KM final de cada viatura
- * e a última guarnição registrada com cada comandante
- */
-function obterHistoricoPlantao_(ss) {
-  const sheet = ss.getSheetByName(ABA_PLANTAO);
-  const kmPorVtr = {};
-  const equipesPorCmt = {};
-
-  if (!sheet || sheet.getLastRow() < 2) {
-    return { kmPorVtr: kmPorVtr, equipesPorCmt: equipesPorCmt };
-  }
-
-  const dados = sheet.getDataRange().getValues();
-  // Varre de baixo para cima (do mais recente para o mais antigo)
+  // 2. Varre de baixo para cima (mais recente para o mais antigo) para histórico de KM e equipes
   for (let i = dados.length - 1; i >= 1; i--) {
-    const placa = String(dados[i][6] || '').trim().toUpperCase();
+    const placaRaw = String(dados[i][6] || '').trim().toUpperCase();
+    const placaNorm = normalizarPlaca_(placaRaw);
     const kmFinal = Number(dados[i][16]) || 0;
     const kmInicial = Number(dados[i][8]) || 0;
     const kmReferencia = kmFinal > 0 ? kmFinal : kmInicial;
 
-    if (placa && !kmPorVtr[placa] && kmReferencia > 0) {
-      kmPorVtr[placa] = kmReferencia;
+    if (placaNorm && kmReferencia > 0 && !kmPorVtr[placaNorm]) {
+      kmPorVtr[placaNorm] = kmReferencia;
+    }
+    if (placaRaw && kmReferencia > 0 && !kmPorVtr[placaRaw]) {
+      kmPorVtr[placaRaw] = kmReferencia;
     }
 
     const cmt = String(dados[i][11] || '').trim();
@@ -829,63 +824,87 @@ function obterHistoricoPlantao_(ss) {
     }
   }
 
-  return { kmPorVtr: kmPorVtr, equipesPorCmt: equipesPorCmt };
+  return { turnosAbertos: turnosAbertos, kmPorVtr: kmPorVtr, equipesPorCmt: equipesPorCmt };
+}
+
+function listarTurnosAbertos_(ss) {
+  return obterDadosPlantao_(ss).turnosAbertos;
+}
+
+/**
+ * Varre o histórico de plantões para obter o último KM final de cada viatura
+ * e a última guarnição registrada com cada comandante
+ */
+function obterHistoricoPlantao_(ss) {
+  const dados = obterDadosPlantao_(ss);
+  return { kmPorVtr: dados.kmPorVtr, equipesPorCmt: dados.equipesPorCmt };
 }
 
 function salvarAssuncao(dados) {
-  const ss = obterPlanilha_();
-  const sheetPlantao = obterOuCriarAba_(ss, ABA_PLANTAO, [
-    'ID_Turno', 'Data_Servico', 'Hora_Assuncao', 'Fracao', 'Posto_Equipe', 'Regime',
-    'VTR_Placa', 'VTR_Prefixo', 'KM_Inicial', 'Material_Carga', 'Obs_Assuncao',
-    'CMT_ou_Titular', 'Motorista', 'Patrulheiro', 'Despachante', 'Telefone_Funcional',
-    'KM_Final', 'KM_Rodado', 'Abordagens_Pessoas', 'Abordagens_Veiculos',
-    'Autos_Infracao', 'Remocoes_Veiculos', 'Status_Turno', 'Carimbo_Registro'
-  ]);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = obterPlanilha_();
+    const sheetPlantao = obterOuCriarAba_(ss, ABA_PLANTAO, [
+      'ID_Turno', 'Data_Servico', 'Hora_Assuncao', 'Fracao', 'Posto_Equipe', 'Regime',
+      'VTR_Placa', 'VTR_Prefixo', 'KM_Inicial', 'Material_Carga', 'Obs_Assuncao',
+      'CMT_ou_Titular', 'Motorista', 'Patrulheiro', 'Despachante', 'Telefone_Funcional',
+      'KM_Final', 'KM_Rodado', 'Abordagens_Pessoas', 'Abordagens_Veiculos',
+      'Autos_Infracao', 'Remocoes_Veiculos', 'Status_Turno', 'Carimbo_Registro'
+    ]);
 
-  const sheetGuarnicao = obterOuCriarAba_(ss, ABA_GUARNICAO, [
-    'ID_Turno', 'Data_Servico', 'Fracao', 'VTR_Placa', 'Policial', 'Funcao', 'Pontua_Equipe_VTR'
-  ]);
+    const sheetGuarnicao = obterOuCriarAba_(ss, ABA_GUARNICAO, [
+      'ID_Turno', 'Data_Servico', 'Fracao', 'VTR_Placa', 'Policial', 'Funcao', 'Pontua_Equipe_VTR'
+    ]);
 
-  const lista = (dados.equipes && Array.isArray(dados.equipes) && dados.equipes.length > 0)
-    ? dados.equipes
-    : [dados];
+    const lista = (dados.equipes && Array.isArray(dados.equipes) && dados.equipes.length > 0)
+      ? dados.equipes
+      : [dados];
 
-  const resultados = [];
-  lista.forEach(function (eq, idx) {
-    const item = {
-      data:             dados.data || eq.data,
-      hora:             dados.hora || eq.hora,
-      fracao:           dados.fracao || eq.fracao,
-      regime:           dados.regime || eq.regime,
-      telefone:         dados.telefone || eq.telefone,
-      idTurnoAtualizar: eq.idTurnoAtualizar || null,
-      posto:            eq.posto,
-      vtrPlaca:         eq.vtrPlaca,
-      vtrPrefixo:       eq.vtrPrefixo,
-      kmInicial:        eq.kmInicial,
-      materialCarga:    eq.materialCarga,
-      obs:              eq.obs,
-      cmt:              eq.cmt,
-      motorista:        eq.motorista,
-      patrulheiro:      eq.patrulheiro,
-      despachante:      eq.despachante
+    const resultados = [];
+    lista.forEach(function (eq, idx) {
+      const item = {
+        data:             dados.data || eq.data,
+        hora:             dados.hora || eq.hora,
+        fracao:           dados.fracao || eq.fracao,
+        regime:           dados.regime || eq.regime,
+        telefone:         dados.telefone || eq.telefone,
+        idTurnoAtualizar: eq.idTurnoAtualizar || null,
+        posto:            eq.posto,
+        vtrPlaca:         eq.vtrPlaca,
+        vtrPrefixo:       eq.vtrPrefixo,
+        kmInicial:        eq.kmInicial,
+        materialCarga:    eq.materialCarga,
+        obs:              eq.obs,
+        cmt:              eq.cmt,
+        motorista:        eq.motorista,
+        patrulheiro:      eq.patrulheiro,
+        despachante:      eq.despachante
+      };
+      resultados.push(salvarUmaEquipeAssuncao_(ss, sheetPlantao, sheetGuarnicao, item));
+    });
+
+    SpreadsheetApp.flush();
+
+    return {
+      sucesso: true,
+      totalEquipes: resultados.length,
+      resultados: resultados,
+      idTurnos: resultados.map(function (r) { return r.idTurno; }),
+      idTurno: resultados[0] ? resultados[0].idTurno : null,
+      atualizado: resultados.some(function (r) { return r.atualizado; })
     };
-    resultados.push(salvarUmaEquipeAssuncao_(ss, sheetPlantao, sheetGuarnicao, item));
-  });
-
-  return {
-    sucesso: true,
-    totalEquipes: resultados.length,
-    resultados: resultados,
-    idTurnos: resultados.map(function (r) { return r.idTurno; }),
-    idTurno: resultados[0] ? resultados[0].idTurno : null,
-    atualizado: resultados.some(function (r) { return r.atualizado; })
-  };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function salvarUmaEquipeAssuncao_(ss, sheetPlantao, sheetGuarnicao, dados) {
-  const partesData = dados.data.split('-');
-  const dataBr = `${partesData[2]}/${partesData[1]}/${partesData[0]}`;
+  const dataIso = (dados.data && String(dados.data).trim())
+    ? String(dados.data).trim()
+    : Utilities.formatDate(new Date(), 'America/Campo_Grande', 'yyyy-MM-dd');
+  const partesData = dataIso.split('-');
+  const dataBr = partesData.length === 3 ? `${partesData[2]}/${partesData[1]}/${partesData[0]}` : dataIso;
   const carimbo = Utilities.formatDate(new Date(), 'America/Campo_Grande', 'dd/MM/yyyy HH:mm:ss');
 
   let idTurno = dados.idTurnoAtualizar;
@@ -933,8 +952,8 @@ function salvarUmaEquipeAssuncao_(ss, sheetPlantao, sheetGuarnicao, dados) {
     }
   } else {
     // NOVO REGISTRO
-    const dataLimpa = dados.data.replace(/-/g, '');
-    const siglaFracao = dados.fracao.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const dataLimpa = dataIso.replace(/-/g, '');
+    const siglaFracao = (dados.fracao || 'SEDE').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     const siglaPosto = (dados.posto || 'EQ').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     const sufixo = Utilities.formatDate(new Date(), 'America/Campo_Grande', 'HHmmss') + '-' + Math.floor(Math.random() * 900 + 100);
     idTurno = `${dataLimpa}-${siglaFracao}-${siglaPosto}-${sufixo}`;
@@ -997,39 +1016,47 @@ function salvarUmaEquipeAssuncao_(ss, sheetPlantao, sheetGuarnicao, dados) {
 }
 
 function salvarEncerramento(dados) {
-  const ss = obterPlanilha_();
-  const sheet = ss.getSheetByName(ABA_PLANTAO);
-  if (!sheet) throw new Error('Aba Registro_Plantao não encontrada.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = obterPlanilha_();
+    const sheet = ss.getSheetByName(ABA_PLANTAO);
+    if (!sheet) throw new Error('Aba Registro_Plantao não encontrada.');
 
-  const valores = sheet.getDataRange().getValues();
-  let linhaAlvo = -1;
+    const valores = sheet.getDataRange().getValues();
+    let linhaAlvo = -1;
 
-  for (let i = 1; i < valores.length; i++) {
-    if (String(valores[i][0]) === String(dados.idTurno)) {
-      linhaAlvo = i + 1;
-      break;
+    for (let i = 1; i < valores.length; i++) {
+      if (String(valores[i][0]) === String(dados.idTurno)) {
+        linhaAlvo = i + 1;
+        break;
+      }
     }
+
+    if (linhaAlvo === -1) {
+      throw new Error('Turno não encontrado na planilha.');
+    }
+
+    const kmInicial = Number(valores[linhaAlvo - 1][8]) || 0;
+    const kmFinal = Number(dados.kmFinal) || 0;
+    const kmRodado = kmFinal >= kmInicial ? (kmFinal - kmInicial) : 0;
+
+    sheet.getRange(linhaAlvo, 17, 1, 7).setValues([[
+      kmFinal,
+      kmRodado,
+      Number(dados.abordagensPessoas) || 0,
+      Number(dados.abordagensVeiculos) || 0,
+      Number(dados.autosInfracao) || 0,
+      Number(dados.remocoesVeiculos) || 0,
+      'Encerrado'
+    ]]);
+
+    SpreadsheetApp.flush();
+
+    return { sucesso: true, kmRodado: kmRodado };
+  } finally {
+    lock.releaseLock();
   }
-
-  if (linhaAlvo === -1) {
-    throw new Error('Turno não encontrado na planilha.');
-  }
-
-  const kmInicial = Number(valores[linhaAlvo - 1][8]) || 0;
-  const kmFinal = Number(dados.kmFinal) || 0;
-  const kmRodado = kmFinal >= kmInicial ? (kmFinal - kmInicial) : 0;
-
-  sheet.getRange(linhaAlvo, 17, 1, 7).setValues([[
-    kmFinal,
-    kmRodado,
-    Number(dados.abordagensPessoas) || 0,
-    Number(dados.abordagensVeiculos) || 0,
-    Number(dados.autosInfracao) || 0,
-    Number(dados.remocoesVeiculos) || 0,
-    'Encerrado'
-  ]]);
-
-  return { sucesso: true, kmRodado: kmRodado };
 }
 
 function obterOuCriarAba_(ss, nome, cabecalhos) {

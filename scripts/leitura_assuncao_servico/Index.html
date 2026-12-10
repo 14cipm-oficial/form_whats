@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
   <title>14ª CIPM – Controle de Plantão</title>
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="14ª CIPM – Assunção e Encerramento de Serviço">
+  <meta property="og:description" content="Registro de guarnição, viatura, KM e produtividade integrado ao Policial Padrão e WhatsApp.">
+  <meta property="og:url" content="https://zerog.com.br/assuncao">
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
   <style>
@@ -94,9 +98,9 @@
 
     <!-- ============== CABEÇALHO ============== -->
     <div class="bg-pm-marinho text-white p-5 text-center border-b-4 border-pm-petroleo">
-      <img src="https://raw.githubusercontent.com/14cipm-oficial/form_whats/main/Bras%C3%A3o_PMMS.PNG" alt="Brasão PMMS"
+      <img src="https://zerog.com.br/assets/brasao-pmms.png" alt="Brasão PMMS"
            class="h-16 mx-auto mb-2 drop-shadow-lg object-contain"
-           onerror="this.src='Brasão_PMMS.PNG'">
+           onerror="this.onerror=null;this.src='https://raw.githubusercontent.com/14cipm-oficial/form_whats/main/Bras%C3%A3o_PMMS.PNG';">
       <p class="text-xs font-bold tracking-widest text-gray-300 uppercase mb-0.5">
         Polícia Militar de Mato Grosso do Sul – 14ª CIPM
       </p>
@@ -113,6 +117,9 @@
         🔴 Encerramento
       </button>
     </div>
+
+    <!-- ============== STATUS DE SINCRONIZAÇÃO ============== -->
+    <div id="syncStatus" class="hidden px-4 pt-3"></div>
 
     <!-- ============== LOADING ============== -->
     <div id="loading" class="p-8 text-center text-gray-500 font-semibold">
@@ -479,8 +486,11 @@
 
     </div><!-- /content wrapper -->
 
-    <div class="text-center text-xs text-gray-400 py-3 border-t border-gray-100">
-      14ª CIPM – Sistema de Controle de Plantão
+    <div class="text-center text-xs text-gray-400 py-3 border-t border-gray-100 space-y-1">
+      <div>14ª CIPM – Sistema de Controle de Plantão</div>
+      <div>
+        <a href="https://zerog.com.br/policial" class="text-pm-petroleo hover:underline font-semibold">← Voltar aos Sistemas Policiais</a>
+      </div>
     </div>
 
   </div><!-- /card principal -->
@@ -490,6 +500,9 @@
        JAVASCRIPT
   =========================================== -->
   <script>
+
+  // ── Endpoint Web App Apps Script (usado quando hospedado em zerog.com.br/assuncao) ──
+  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxrsLCvIjjtNhvok4eSDc01lUkwmsWHzv-lM9mElwbo3xbUWQNu08yPbUJGSnO07jE/exec';
 
   // ── Padrões por Fração ──────────────────────────────────────────────────
   const PADROES_FRACAO = {
@@ -504,9 +517,13 @@
   let kmPorVtr             = {};
   let equipesPorCmt        = {};
 
-  // Estado Multi-Equipes
+  // Estado Multi-Equipes e Controle de Carregamento
   let equipesAssuncao      = []; // Array com todas as equipes da assunção
   let indiceEquipeEmEdicao = -1; // -1 = nova equipe, >= 0 = editando equipe existente
+  let interfaceAberta      = false;
+  let usuarioEditouKm      = false;
+  let abaAtual             = 'assuncao';
+  let fallbackTimer        = null;
 
   // ── Efetivo Oficial da 14ª CIPM (77 Policiais) ───────────────────────────
   const EFETIVO_OFICIAL_PADRAO = [
@@ -684,13 +701,6 @@
     "nomeCompleto": "WILSON BARBOSA FELIZOLA",
     "cidade": "MUNDO NOVO",
     "telefone": "(67) 99896-2540"
-  },
-  {
-    "nome": "CAP NEURI",
-    "nomeGuerra": "NEURI",
-    "nomeCompleto": "NEURI LUIZ ROSENI",
-    "cidade": "IGUATEMI",
-    "telefone": "(67) 99120-7582"
   },
   {
     "nome": "CAP NEURI",
@@ -1051,70 +1061,238 @@
   }
 ];
 
+  // ── Utilitários de Ambiente, Segurança e Data Local ──────────────────────
+  function isAppsScriptEnv() {
+    return (typeof google !== 'undefined' && google.script && google.script.run);
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function normalizarPlaca(placa) {
+    return String(placa || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+
+  function obterDataLocalIso() {
+    const agora = new Date();
+    const ano = agora.getFullYear();
+    const mes = String(agora.getMonth() + 1).padStart(2, '0');
+    const dia = String(agora.getDate()).padStart(2, '0');
+    return ano + '-' + mes + '-' + dia;
+  }
+
+  // ── Camada de Comunicação (Apps Script ou Fetch Remoto) ──────────────────
+  function apiGetDadosIniciais() {
+    if (isAppsScriptEnv()) {
+      return new Promise(function (resolve, reject) {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(reject)
+          .getDadosIniciais();
+      });
+    }
+
+    const sep = SCRIPT_URL.indexOf('?') === -1 ? '?' : '&';
+    const url = SCRIPT_URL + sep + 'acao=getDadosIniciais&_t=' + Date.now();
+    return fetch(url, { method: 'GET', redirect: 'follow' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      });
+  }
+
+  function apiSalvarAssuncao(dadosGerais) {
+    if (isAppsScriptEnv()) {
+      return new Promise(function (resolve, reject) {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(reject)
+          .salvarAssuncao(dadosGerais);
+      });
+    }
+
+    const payload = Object.assign({ acao: 'salvarAssuncao' }, dadosGerais);
+    return fetch(SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      redirect: 'follow'
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (res) {
+        if (!res || res.sucesso === false) {
+          throw new Error((res && res.erro) || 'Falha ao salvar assunção na planilha');
+        }
+        return res;
+      });
+  }
+
+  function apiSalvarEncerramento(dados) {
+    if (isAppsScriptEnv()) {
+      return new Promise(function (resolve, reject) {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(reject)
+          .salvarEncerramento(dados);
+      });
+    }
+
+    const payload = Object.assign({ acao: 'salvarEncerramento' }, dados);
+    return fetch(SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      redirect: 'follow'
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (res) {
+        if (!res || res.sucesso === false) {
+          throw new Error((res && res.erro) || 'Falha ao salvar encerramento na planilha');
+        }
+        return res;
+      });
+  }
+
+  // ── Barra de Status de Sincronização ─────────────────────────────────────
+  function mostrarStatusSync(tipo, texto, mostrarRetry) {
+    const el = document.getElementById('syncStatus');
+    if (!el) return;
+
+    let classes = 'rounded-lg px-3 py-2 text-xs font-bold flex items-center justify-between gap-2 border ';
+    if (tipo === 'err') {
+      classes += 'bg-red-50 border-red-200 text-red-800';
+    } else if (tipo === 'ok') {
+      classes += 'bg-emerald-50 border-emerald-200 text-emerald-800';
+    } else {
+      classes += 'bg-amber-50 border-amber-200 text-amber-800';
+    }
+
+    const retryHtml = mostrarRetry
+      ? '<button type="button" onclick="carregarDadosDoServidor()" class="shrink-0 px-2.5 py-1 rounded bg-white border border-current text-[11px] font-extrabold hover:opacity-80">🔄 Tentar novamente</button>'
+      : '';
+
+    el.innerHTML = '<div class="' + classes + '"><span>' + escapeHtml(texto) + '</span>' + retryHtml + '</div>';
+    el.classList.remove('hidden');
+  }
+
+  function ocultarStatusSync() {
+    const el = document.getElementById('syncStatus');
+    if (el) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+    }
+  }
+
   // ── Init ─────────────────────────────────────────────────────────────────
   window.onload = function () {
-    const agora = new Date();
-    document.getElementById('data').value = agora.toISOString().split('T')[0];
+    document.getElementById('data').value = obterDataLocalIso();
     document.getElementById('hora').value = '08:00';
 
-    let carregado = false;
-    const safetyTimeout = setTimeout(function () {
-      if (!carregado) {
-        console.warn('Tempo limite de resposta do servidor excedido. Inicializando com efetivo oficial.');
-        onDadosCarregados({ efetivo: EFETIVO_OFICIAL_PADRAO });
-      }
-    }, 4500);
-
-    function onDadosCarregados(res) {
-      if (carregado) return;
-      carregado = true;
-      clearTimeout(safetyTimeout);
-      inicializarDados(res);
+    const inpKm = document.getElementById('kmInicial');
+    if (inpKm) {
+      inpKm.addEventListener('input', function () {
+        usuarioEditouKm = true;
+      });
     }
 
-    if (typeof google !== 'undefined' && google.script && google.script.run) {
-      // Ambiente Google Apps Script Online
-      google.script.run
-        .withSuccessHandler(onDadosCarregados)
-        .withFailureHandler(function (err) {
-          console.error('Erro getDadosIniciais:', err);
-          onDadosCarregados({ efetivo: EFETIVO_OFICIAL_PADRAO, erro: err.message });
-        })
-        .getDadosIniciais();
-    } else {
-      // Ambiente Localhost (http://localhost:8000)
-      fetch('/api/dados-iniciais')
-        .then(r => r.json())
-        .then(res => onDadosCarregados(res))
-        .catch(err => {
-          console.warn('API local offline, usando contingência embutida:', err);
-          onDadosCarregados({ efetivo: EFETIVO_OFICIAL_PADRAO });
-        });
-    }
+    carregarDadosDoServidor();
   };
 
-  function inicializarDados(res) {
-    if (res && res.efetivo && res.efetivo.length >= 10) {
-      listaEfetivo = res.efetivo;
-    } else {
-      console.warn('Utilizando lista oficial de 77 policiais da 14ª CIPM');
-      listaEfetivo = EFETIVO_OFICIAL_PADRAO;
+  function carregarDadosDoServidor() {
+    if (fallbackTimer) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
     }
-    listaTurnos   = (res && res.turnosAbertos) || [];
-    kmPorVtr      = (res && res.kmPorVtr)      || {};
-    equipesPorCmt = (res && res.equipesPorCmt) || {};
 
+    // Se a planilha demorar mais de 6s, abre a tela com efetivo local sem descartar a resposta real futura
+    fallbackTimer = setTimeout(function () {
+      if (!interfaceAberta) {
+        console.warn('Servidor lento: abrindo tela com efetivo local enquanto sincroniza turnos e KMs...');
+        listaEfetivo = EFETIVO_OFICIAL_PADRAO;
+        abrirInterfaceInicial();
+        mostrarStatusSync('warn', '⟳ Sincronizando turnos em andamento e KMs com a planilha...', false);
+      }
+    }, 6000);
+
+    apiGetDadosIniciais()
+      .then(function (res) {
+        if (fallbackTimer) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+        aplicarDadosServidor(res);
+      })
+      .catch(function (err) {
+        if (fallbackTimer) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+        console.error('Erro ao buscar dados iniciais:', err);
+        if (!interfaceAberta) {
+          listaEfetivo = EFETIVO_OFICIAL_PADRAO;
+          abrirInterfaceInicial();
+        }
+        mostrarStatusSync('err', '⚠️ Sem conexão com a planilha para turnos e KMs. Usando lista local.', true);
+      });
+  }
+
+  function abrirInterfaceInicial() {
+    interfaceAberta = true;
     const elLoad = document.getElementById('loading');
     if (elLoad) elLoad.classList.add('hidden');
-    const elAss = document.getElementById('abaAssuncao');
-    if (elAss) elAss.classList.remove('hidden');
-
+    trocarAba(abaAtual);
     aoMudarFracao();
     preencherSelectTurnos();
   }
 
+  function aplicarDadosServidor(res) {
+    if (res && res.efetivo && res.efetivo.length >= 10) {
+      listaEfetivo = res.efetivo;
+    } else if (!listaEfetivo.length) {
+      console.warn('Utilizando lista oficial de policiais da 14ª CIPM');
+      listaEfetivo = EFETIVO_OFICIAL_PADRAO;
+    }
+
+    listaTurnos   = (res && res.turnosAbertos) || [];
+    kmPorVtr      = (res && res.kmPorVtr)      || {};
+    equipesPorCmt = (res && res.equipesPorCmt) || {};
+
+    if (!interfaceAberta) {
+      abrirInterfaceInicial();
+    } else {
+      // Interface já havia sido aberta pelo fallback: atualiza efetivo, turnos e KM sem sobrescrever edições manuais
+      const opm = obterOpmSelecionada();
+      const padrao = PADROES_FRACAO[opm];
+      const cidades = padrao ? padrao.cidades : ['MUNDO NOVO', 'IGUATEMI', 'JAPORA', 'ELDORADO', 'PORTO MORUMBI', 'CPA 4'];
+      configurarCamposEfetivo(cidades);
+      if (!usuarioEditouKm) {
+        atualizarKmInicialPorVtr(document.getElementById('vtrPlaca').value);
+      }
+      preencherSelectTurnos();
+    }
+
+    if (res && res.sucesso === false) {
+      mostrarStatusSync('err', '⚠️ Erro na planilha (' + (res.erro || 'falha ao ler dados') + ').', true);
+    } else {
+      ocultarStatusSync();
+    }
+  }
+
   // ── Troca de Abas ────────────────────────────────────────────────────────
   function trocarAba(aba) {
+    abaAtual = aba;
     const isAss = aba === 'assuncao';
     document.getElementById('abaAssuncao').classList.toggle('hidden', !isAss);
     document.getElementById('abaEncerramento').classList.toggle('hidden', isAss);
@@ -1136,6 +1314,7 @@
   function aoMudarFracao(opmNome) {
     const opm = opmNome || obterOpmSelecionada();
     const padrao = PADROES_FRACAO[opm];
+    usuarioEditouKm = false;
     if (padrao) {
       document.getElementById('vtrPlaca').value   = padrao.placa;
       document.getElementById('vtrPrefixo').value = padrao.prefixo;
@@ -1196,14 +1375,15 @@
 
   function atualizarKmInicialPorVtr(placa) {
     const placaLimpa = (placa || '').trim().toUpperCase();
-    const kmSugestao = kmPorVtr[placaLimpa];
+    const placaNorm  = normalizarPlaca(placaLimpa);
+    const kmSugestao = kmPorVtr[placaNorm] || kmPorVtr[placaLimpa];
     const inpKm = document.getElementById('kmInicial');
     const hintKm = document.getElementById('hintKmInicialVtr');
 
     if (kmSugestao && kmSugestao > 0) {
       inpKm.value = kmSugestao;
       if (hintKm) {
-        hintKm.textContent = `📍 Último KM final registrado na planilha (${placaLimpa}): ${kmSugestao}`;
+        hintKm.textContent = '📍 Último KM final registrado na planilha (' + placaLimpa + '): ' + kmSugestao;
         hintKm.classList.remove('hidden');
       }
     } else {
@@ -1248,14 +1428,14 @@
   function formatarPolicialComTelefone(cargo, nome) {
     if (!nome) return '';
     const tel = obterTelefonePolicial(nome);
-    const sufixoTel = tel ? ` - ${tel}` : '';
-    return `\n*${cargo}:* ${nome}${sufixoTel}`;
+    const sufixoTel = tel ? (' - ' + tel) : '';
+    return '\n*' + cargo + ':* ' + nome + sufixoTel;
   }
 
   function formatarDataBr(isoData) {
     if (!isoData) return '';
     const p = isoData.split('-');
-    if (p.length === 3) return `${p[2]}/${p[1]}/${p[0]}`;
+    if (p.length === 3) return p[2] + '/' + p[1] + '/' + p[0];
     return isoData;
   }
 
@@ -1302,7 +1482,8 @@
         locais.forEach(p => {
           const item = document.createElement('div');
           item.className = 'px-3 py-2 text-sm text-gray-800 hover:bg-slate-100 cursor-pointer border-b border-gray-50 flex justify-between items-center';
-          item.innerHTML = `<span>${p.nome}</span><span class="text-[10px] text-gray-400 font-semibold">${p.cidade}${p.telefone ? ' • ' + p.telefone : ''}</span>`;
+          const metaLocal = escapeHtml(p.cidade) + (p.telefone ? ' • ' + escapeHtml(p.telefone) : '');
+          item.innerHTML = '<span>' + escapeHtml(p.nome) + '</span><span class="text-[10px] text-gray-400 font-semibold">' + metaLocal + '</span>';
           item.onmousedown = (e) => {
             e.preventDefault();
             input.value = p.nome;
@@ -1322,7 +1503,8 @@
         outros.forEach(p => {
           const item = document.createElement('div');
           item.className = 'px-3 py-2 text-sm text-gray-800 hover:bg-slate-100 cursor-pointer border-b border-gray-50 flex justify-between items-center';
-          item.innerHTML = `<span>${p.nome}</span><span class="text-[10px] text-gray-400 font-semibold">${p.cidade}${p.telefone ? ' • ' + p.telefone : ''}</span>`;
+          const metaOutro = escapeHtml(p.cidade) + (p.telefone ? ' • ' + escapeHtml(p.telefone) : '');
+          item.innerHTML = '<span>' + escapeHtml(p.nome) + '</span><span class="text-[10px] text-gray-400 font-semibold">' + metaOutro + '</span>';
           item.onmousedown = (e) => {
             e.preventDefault();
             input.value = p.nome;
@@ -1380,19 +1562,19 @@
       let carregados = [];
       if (equipeAnterior.motorista) {
         document.getElementById('motorista').value = equipeAnterior.motorista;
-        carregados.push(`Motorista: ${equipeAnterior.motorista}`);
+        carregados.push('Motorista: ' + equipeAnterior.motorista);
       }
       if (equipeAnterior.patrulheiro) {
         document.getElementById('patrulheiro').value = equipeAnterior.patrulheiro;
-        carregados.push(`Patrulheiro: ${equipeAnterior.patrulheiro}`);
+        carregados.push('Patrulheiro: ' + equipeAnterior.patrulheiro);
       }
       if (equipeAnterior.despachante) {
         document.getElementById('despachante').value = equipeAnterior.despachante;
-        carregados.push(`Despachante: ${equipeAnterior.despachante}`);
+        carregados.push('Despachante: ' + equipeAnterior.despachante);
       }
 
       if (hint && carregados.length > 0) {
-        hint.innerHTML = `👥 <strong>Última guarnição de ${nomeLimpo} preenchida automaticamente!</strong><br><span class="text-[11px] text-emerald-700">${carregados.join(' • ')}</span>`;
+        hint.innerHTML = '👥 <strong>Última guarnição de ' + escapeHtml(nomeLimpo) + ' preenchida automaticamente!</strong><br><span class="text-[11px] text-emerald-700">' + escapeHtml(carregados.join(' • ')) + '</span>';
         hint.classList.remove('hidden');
       }
     } else {
@@ -1514,18 +1696,16 @@
 
       const infoDiv = document.createElement('div');
       infoDiv.className = 'flex items-center gap-2 flex-wrap';
-      infoDiv.innerHTML = `
-        <span class="bg-pm-marinho text-white px-2 py-0.5 rounded text-[11px] font-black">${eq.posto}</span>
-        <span class="text-gray-900 font-bold">${eq.cmt}</span>
-        ${eq.vtrPlaca ? `<span class="text-gray-500 font-medium">• VTR ${eq.vtrPlaca} (KM ${eq.kmInicial})</span>` : ''}
-      `;
+      infoDiv.innerHTML =
+        '<span class="bg-pm-marinho text-white px-2 py-0.5 rounded text-[11px] font-black">' + escapeHtml(eq.posto) + '</span>' +
+        '<span class="text-gray-900 font-bold">' + escapeHtml(eq.cmt) + '</span>' +
+        (eq.vtrPlaca ? '<span class="text-gray-500 font-medium">• VTR ' + escapeHtml(eq.vtrPlaca) + ' (KM ' + escapeHtml(eq.kmInicial) + ')</span>' : '');
 
       const btnsDiv = document.createElement('div');
       btnsDiv.className = 'flex items-center gap-1.5 shrink-0';
-      btnsDiv.innerHTML = `
-        <button type="button" onclick="editarEquipe(${idx})" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-blue-900 rounded font-bold text-[11px] transition-colors border border-slate-300">✏️ Editar</button>
-        <button type="button" onclick="removerEquipe(${idx})" class="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded font-bold text-[11px] transition-colors border border-red-200">🗑️</button>
-      `;
+      btnsDiv.innerHTML =
+        '<button type="button" onclick="editarEquipe(' + idx + ')" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-blue-900 rounded font-bold text-[11px] transition-colors border border-slate-300">✏️ Editar</button>' +
+        '<button type="button" onclick="removerEquipe(' + idx + ')" class="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded font-bold text-[11px] transition-colors border border-red-200">🗑️</button>';
 
       card.appendChild(infoDiv);
       card.appendChild(btnsDiv);
@@ -1558,7 +1738,7 @@
   }
 
   function removerEquipe(idx) {
-    if (confirm(`Deseja remover a equipe ${equipesAssuncao[idx].posto} desta lista?`)) {
+    if (confirm('Deseja remover a equipe ' + equipesAssuncao[idx].posto + ' desta lista?')) {
       equipesAssuncao.splice(idx, 1);
       if (indiceEquipeEmEdicao === idx) {
         limparFormularioParaNovaEquipe();
@@ -1569,31 +1749,31 @@
 
   // ── Montagem do Texto Unificado do WhatsApp para Todas as Equipes ────────
   function gerarTextoWhatsAppAssuncao(dadosGerais, listaEquipes) {
-    let msg = `Assunção de Serviço: *${dadosGerais.fracao}*\n`;
-    msg += `Data: ${formatarDataBr(dadosGerais.data)} - ${dadosGerais.hora}\n`;
+    let msg = 'Assunção de Serviço: *' + dadosGerais.fracao + '*\n';
+    msg += 'Data: ' + formatarDataBr(dadosGerais.data) + ' - ' + dadosGerais.hora + '\n';
 
     listaEquipes.forEach((eq) => {
       if (listaEquipes.length > 1) {
-        msg += `\n----------------------------------------\n`;
-        msg += `*EQUIPE: ${eq.posto.toUpperCase()}*\n`;
+        msg += '\n----------------------------------------\n';
+        msg += '*EQUIPE: ' + eq.posto.toUpperCase() + '*\n';
       } else {
-        msg += `\n*Equipe:* ${eq.posto}\n`;
+        msg += '\n*Equipe:* ' + eq.posto + '\n';
       }
 
-      msg += `Material carga e equipe: ${eq.materialCarga || 'S/A'}\n`;
+      msg += 'Material carga e equipe: ' + (eq.materialCarga || 'S/A') + '\n';
       if (eq.vtrPlaca) {
-        const pref = eq.vtrPrefixo ? ` (${eq.vtrPrefixo})` : '';
-        msg += `Vtr ${eq.vtrPlaca.toUpperCase()}${pref} - km inicial: ${eq.kmInicial}\n`;
+        const pref = eq.vtrPrefixo ? (' (' + eq.vtrPrefixo + ')') : '';
+        msg += 'Vtr ' + eq.vtrPlaca.toUpperCase() + pref + ' - km inicial: ' + eq.kmInicial + '\n';
       }
       msg += formatarPolicialComTelefone('COMANDANTE', eq.cmt);
       if (eq.motorista)   msg += formatarPolicialComTelefone('Motorista', eq.motorista);
       if (eq.patrulheiro) msg += formatarPolicialComTelefone('Patrulheiro', eq.patrulheiro);
       if (eq.despachante) msg += formatarPolicialComTelefone('Despachante', eq.despachante);
-      if (eq.obs)         msg += `\n*Obs:* ${eq.obs}`;
+      if (eq.obs)         msg += '\n*Obs:* ' + eq.obs;
     });
 
     if (dadosGerais.telefone) {
-      msg += `\n\n*Telefone Funcional:* ${dadosGerais.telefone}`;
+      msg += '\n\n*Telefone Funcional:* ' + dadosGerais.telefone;
     }
     return msg;
   }
@@ -1671,8 +1851,8 @@
       if (banner) {
         banner.className = 'banner-ok';
         banner.textContent = res.atualizado
-          ? `✅ ${equipesAssuncao.length} equipe(s) ATUALIZADA(S) com sucesso na planilha!`
-          : `✅ ${equipesAssuncao.length} equipe(s) salva(s) com sucesso na planilha!`;
+          ? ('✅ ' + equipesAssuncao.length + ' equipe(s) ATUALIZADA(S) com sucesso na planilha!')
+          : ('✅ ' + equipesAssuncao.length + ' equipe(s) salva(s) com sucesso na planilha!');
       }
 
       const msg = gerarTextoWhatsAppAssuncao(dadosGerais, equipesAssuncao);
@@ -1686,60 +1866,21 @@
       resContainer.scrollIntoView({ behavior: 'smooth' });
     }
 
-    if (typeof google !== 'undefined' && google.script && google.script.run) {
-      google.script.run
-        .withSuccessHandler(function (res) {
-          processarSucesso(res);
-          google.script.run.withSuccessHandler(function (r) {
-            listaTurnos = r.turnosAbertos || [];
-            kmPorVtr = r.kmPorVtr || kmPorVtr;
-            equipesPorCmt = r.equipesPorCmt || equipesPorCmt;
-            preencherSelectTurnos();
-          }).getDadosIniciais();
-        })
-        .withFailureHandler(function (err) {
-          if (btnSalvar) {
-            btnSalvar.disabled = false;
-            btnSalvar.innerHTML = '💾 Salvar Assunção';
-          }
-          if (btnAtualizar) {
-            btnAtualizar.disabled = false;
-            btnAtualizar.innerHTML = '🔄 ATUALIZAR';
-          }
-          mostrarBannerErro('Erro ao salvar equipes: ' + err.message);
-        })
-        .salvarAssuncao(dadosGerais);
-    } else {
-      // Salva de verdade na planilha via servidor Localhost (http://localhost:8000/api/salvar-assuncao)
-      fetch('/api/salvar-assuncao', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(dadosGerais)
-      })
-      .then(r => r.json())
-      .then(res => {
-        if (res && res.sucesso) {
-          processarSucesso({
-            sucesso: true,
-            idTurnos: res.idTurnos,
-            totalEquipes: res.totalEquipes,
-            atualizado: Boolean(isAtualizacao)
-          });
-          // Atualiza dados na memória
-          fetch('/api/dados-iniciais')
-            .then(r => r.json())
-            .then(r => {
+    apiSalvarAssuncao(dadosGerais)
+      .then(function (res) {
+        processarSucesso(res);
+        apiGetDadosIniciais()
+          .then(function (r) {
+            if (r && r.sucesso !== false) {
               listaTurnos = r.turnosAbertos || [];
               kmPorVtr = r.kmPorVtr || kmPorVtr;
               equipesPorCmt = r.equipesPorCmt || equipesPorCmt;
               preencherSelectTurnos();
-            })
-            .catch(() => {});
-        } else {
-          throw new Error(res.erro || 'Falha ao salvar na planilha');
-        }
+            }
+          })
+          .catch(function () {});
       })
-      .catch(err => {
+      .catch(function (err) {
         if (btnSalvar) {
           btnSalvar.disabled = false;
           btnSalvar.innerHTML = '💾 Salvar Assunção';
@@ -1748,9 +1889,8 @@
           btnAtualizar.disabled = false;
           btnAtualizar.innerHTML = '🔄 ATUALIZAR';
         }
-        mostrarBannerErro('Erro ao salvar na planilha via localhost: ' + err.message);
+        mostrarBannerErro('Erro ao salvar equipes na planilha: ' + (err && err.message ? err.message : err));
       });
-    }
   }
 
   function atualizarAssuncao() {
@@ -1767,7 +1907,7 @@
       return;
     }
     listaTurnos.forEach(t => {
-      const texto = `${t.data} | ${t.fracao} – ${t.posto} (${t.vtr || 'Sem VTR'})`;
+      const texto = t.data + ' | ' + t.fracao + ' – ' + t.posto + ' (' + (t.vtr || 'Sem VTR') + ')';
       sel.appendChild(new Option(texto, t.idTurno));
     });
     aoMudarTurno();
@@ -1777,7 +1917,7 @@
     const id    = document.getElementById('turnoAberto').value;
     const turno = listaTurnos.find(t => t.idTurno === id);
     const p     = document.getElementById('infoKmInicial');
-    p.textContent = turno ? `KM Inicial registrado: ${turno.kmInicial}` : '';
+    p.textContent = turno ? ('KM Inicial registrado: ' + turno.kmInicial) : '';
     calcularKmRodado();
   }
 
@@ -1789,7 +1929,7 @@
     if (turno && kmFinal > 0) {
       const diff = kmFinal - turno.kmInicial;
       div.textContent = diff >= 0
-        ? `✅ KM Rodado no plantão: ${diff} km`
+        ? ('✅ KM Rodado no plantão: ' + diff + ' km')
         : '⚠️ KM final menor que o inicial!';
       div.className = diff >= 0 ? 'hint' : 'hint hint-warn';
     } else {
@@ -1823,16 +1963,16 @@
       btn.disabled = false;
       btn.innerHTML = '🔒 Encerrar Turno e Gerar WhatsApp';
 
-      let msg = `Passagem de Serviço: *${turno ? turno.fracao : 'Sede'}*\n`;
-      msg += `Data: ${turno ? turno.data : '19/11/2026'} | ${turno ? turno.posto : 'RP 01'}\n`;
+      let msg = 'Passagem de Serviço: *' + (turno ? turno.fracao : 'Sede') + '*\n';
+      msg += 'Data: ' + (turno ? turno.data : '') + ' | ' + (turno ? turno.posto : 'RP 01') + '\n';
       if (turno && turno.vtr) {
-        msg += `Vtr ${turno.vtr} – km final: ${dados.kmFinal} (Rodado: ${res.kmRodado} km)\n`;
+        msg += 'Vtr ' + turno.vtr + ' – km final: ' + dados.kmFinal + ' (Rodado: ' + res.kmRodado + ' km)\n';
       }
-      msg += `\n*Produtividade do Turno:*\n`;
-      msg += `• Abordagens Pessoas: ${dados.abordagensPessoas}\n`;
-      msg += `• Abordagens Veículos: ${dados.abordagensVeiculos}\n`;
-      msg += `• Autos de Infração: ${dados.autosInfracao}\n`;
-      msg += `• Remoções: ${dados.remocoesVeiculos}`;
+      msg += '\n*Produtividade do Turno:*\n';
+      msg += '• Abordagens Pessoas: ' + dados.abordagensPessoas + '\n';
+      msg += '• Abordagens Veículos: ' + dados.abordagensVeiculos + '\n';
+      msg += '• Autos de Infração: ' + dados.autosInfracao + '\n';
+      msg += '• Remoções: ' + dados.remocoesVeiculos;
 
       document.getElementById('previewEncerramento').textContent = msg;
       document.getElementById('linkWhatsEncerramento').href =
@@ -1841,49 +1981,24 @@
       document.getElementById('resultadoEncerramento').scrollIntoView({ behavior: 'smooth' });
     }
 
-    if (typeof google !== 'undefined' && google.script && google.script.run) {
-      google.script.run
-        .withSuccessHandler(function (res) {
-          processarSucessoEncerramento(res);
-          google.script.run.withSuccessHandler(function (r) {
-            listaTurnos = r.turnosAbertos || [];
-            preencherSelectTurnos();
-          }).getDadosIniciais();
-        })
-        .withFailureHandler(function (err) {
-          btn.disabled = false;
-          btn.innerHTML = '🔒 Encerrar Turno e Gerar WhatsApp';
-          mostrarBannerErro('Erro ao encerrar: ' + err.message);
-        })
-        .salvarEncerramento(dados);
-    } else {
-      // Grava encerramento de verdade na planilha via servidor Localhost
-      fetch('/api/salvar-encerramento', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(dados)
-      })
-      .then(r => r.json())
-      .then(res => {
-        if (res && res.sucesso) {
-          processarSucessoEncerramento(res);
-          fetch('/api/dados-iniciais')
-            .then(r => r.json())
-            .then(r => {
+    apiSalvarEncerramento(dados)
+      .then(function (res) {
+        processarSucessoEncerramento(res);
+        apiGetDadosIniciais()
+          .then(function (r) {
+            if (r && r.sucesso !== false) {
               listaTurnos = r.turnosAbertos || [];
+              kmPorVtr = r.kmPorVtr || kmPorVtr;
               preencherSelectTurnos();
-            })
-            .catch(() => {});
-        } else {
-          throw new Error(res.erro || 'Falha ao encerrar na planilha');
-        }
+            }
+          })
+          .catch(function () {});
       })
-      .catch(err => {
+      .catch(function (err) {
         btn.disabled = false;
         btn.innerHTML = '🔒 Encerrar Turno e Gerar WhatsApp';
-        mostrarBannerErro('Erro ao encerrar na planilha via localhost: ' + err.message);
+        mostrarBannerErro('Erro ao encerrar turno na planilha: ' + (err && err.message ? err.message : err));
       });
-    }
   }
 
   // ── Utilitários ──────────────────────────────────────────────────────────
