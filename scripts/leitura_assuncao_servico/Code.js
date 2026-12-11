@@ -6,6 +6,10 @@ const ABA_GUARNICAO = MODO_TESTE ? 'Guarnicao_Policial_Teste' : 'Guarnicao_Polic
 const ABA_RESUMO = MODO_TESTE ? 'Resumo_Diario_Teste' : 'Resumo Diario';
 const ABA_OPERACOES = 'Config_Operacoes';
 const EMAIL_ADMIN_AUTORIZADO = 'actiber@gmail.com';
+const ID_PLANILHA_EVENTOS = '11dQ8aau9Wfqqg1z4iAYx98D-73AyqlLIWu66FBWD8fg';
+const EMAIL_GOOGLE_GROUP_EVENTOS = '14cipm-geral@googlegroups.com';
+const ABA_EVENTOS_OCORRENCIAS = 'Página1';
+const ABA_EVENTOS_AUTORIZADOS = 'Autorizados';
 const FUSO_HORARIO = 'America/Campo_Grande';
 const POSTOS_SEM_VTR = ['CFP', 'Auxiliar do CFP', 'Rádio Operador'];
 
@@ -612,6 +616,9 @@ function doPost(e) {
     if (acao === 'salvarResumoDiario') {
       return jsonResponse_(salvarResumoDiario(body));
     }
+    if (acao === 'getOcorrencias') {
+      return jsonResponse_(handleGetOcorrenciasEventos_(body && body.idToken));
+    }
 
     // Fallback legado estrito: apenas quando acao não foi informada e body.equipes é array
     if (!acao && body && Array.isArray(body.equipes)) {
@@ -664,21 +671,30 @@ function configurarFirebaseWebApiKey(apiKey) {
 }
 
 /**
- * Função pública (sem underline) para executar uma única vez no Editor do Apps Script:
- * dispara o consentimento de UrlFetchApp e grava FIREBASE_WEB_API_KEY em ScriptProperties.
+ * Função pública (sem underline) para executar uma única vez no Editor do Apps Script
+ * logado na conta implantadora (14cipmms@gmail.com):
+ * dispara os consentimentos de UrlFetchApp, Planilhas e Google Groups e grava FIREBASE_WEB_API_KEY.
  */
 function autorizarConexaoFirebase() {
   const cfg = obterFirebaseWebApiKey_();
   if (!cfg.apiKey) {
     throw new Error(cfg.erro || 'Não foi possível obter FIREBASE_WEB_API_KEY.');
   }
-  // Garante que a permissão UrlFetchApp está ativa em tempo de execução mesmo se a chave já estivesse salva
   const ping = UrlFetchApp.fetch('https://zerog.com.br/__/firebase/init.json', { muteHttpExceptions: true });
   if (ping.getResponseCode() !== 200) {
     throw new Error('Falha ao validar conexão externa com zerog.com.br (HTTP ' + ping.getResponseCode() + ').');
   }
-  Logger.log('Conexão Firebase autorizada e FIREBASE_WEB_API_KEY pronta.');
-  return { sucesso: true };
+  const nomeControle = SpreadsheetApp.openById(ID_PLANILHA_CONTROLE).getName();
+  const nomeEventos = SpreadsheetApp.openById(ID_PLANILHA_EVENTOS).getName();
+  let statusGrupo = 'não localizado';
+  try {
+    const grp = GroupsApp.getGroupByEmail(EMAIL_GOOGLE_GROUP_EVENTOS);
+    statusGrupo = grp ? 'acessível' : 'retornou nulo';
+  } catch (errGrp) {
+    statusGrupo = 'erro: ' + (errGrp && errGrp.message ? errGrp.message : String(errGrp));
+  }
+  Logger.log('Autorização concluída! UrlFetchApp=OK | Controle="' + nomeControle + '" | Eventos="' + nomeEventos + '" | Grupo (' + EMAIL_GOOGLE_GROUP_EVENTOS + ')=' + statusGrupo);
+  return { sucesso: true, controle: nomeControle, eventos: nomeEventos, grupo: statusGrupo };
 }
 
 /**
@@ -719,23 +735,23 @@ function obterFirebaseWebApiKey_() {
 }
 
 /**
- * Validação fail-closed do Firebase ID Token via Identity Toolkit accounts:lookup.
+ * Validação fail-closed de Firebase ID Token via Identity Toolkit accounts:lookup (compartilhada /adm e /eventos).
  */
-function validarAdminFirebaseToken_(idToken) {
+function validarFirebaseTokenGeral_(idToken) {
   const cfg = obterFirebaseWebApiKey_();
   const apiKey = cfg.apiKey;
   if (!apiKey) {
-    return { autorizado: false, erro: cfg.erro || 'Configuração de autenticação (FIREBASE_WEB_API_KEY) ausente no servidor.' };
+    return { valido: false, erro: cfg.erro || 'Configuração de autenticação (FIREBASE_WEB_API_KEY) ausente no servidor.' };
   }
 
   const token = String(idToken || '').trim();
   if (!token) {
-    return { autorizado: false, erro: 'Acesso negado ao painel administrativo. Token ausente.' };
+    return { valido: false, erro: 'Token de autenticação não enviado.' };
   }
 
   const partes = token.split('.');
   if (partes.length !== 3) {
-    return { autorizado: false, erro: 'Acesso negado ao painel administrativo. Token inválido.' };
+    return { valido: false, erro: 'Token JWT inválido.' };
   }
 
   let exp = 0;
@@ -745,12 +761,12 @@ function validarAdminFirebaseToken_(idToken) {
     const payload = JSON.parse(payloadJson);
     exp = Number(payload && payload.exp) || 0;
   } catch (e) {
-    return { autorizado: false, erro: 'Acesso negado ao painel administrativo. Token malformado.' };
+    return { valido: false, erro: 'Token JWT malformado.' };
   }
 
   const nowSec = Math.floor(Date.now() / 1000);
   if (exp > 0 && exp <= nowSec) {
-    return { autorizado: false, erro: 'Sessão expirada. Faça login novamente.' };
+    return { valido: false, erro: 'Sessão expirada. Faça login novamente.' };
   }
 
   const ttlCache = exp > 0 ? Math.min(300, Math.max(0, exp - nowSec - 5)) : 60;
@@ -759,11 +775,14 @@ function validarAdminFirebaseToken_(idToken) {
     const v = b < 0 ? b + 256 : b;
     return ('0' + v.toString(16)).slice(-2);
   }).join('');
-  const cacheKey = 'ADM_AUTH_' + hashHex;
+  const cacheKey = 'FB_AUTH_' + hashHex;
   const cache = CacheService.getScriptCache();
 
-  if (ttlCache > 0 && cache.get(cacheKey) === '1') {
-    return { autorizado: true, email: EMAIL_ADMIN_AUTORIZADO };
+  if (ttlCache > 0) {
+    const emailCache = String(cache.get(cacheKey) || '').trim().toLowerCase();
+    if (emailCache) {
+      return { valido: true, email: emailCache };
+    }
   }
 
   try {
@@ -776,28 +795,157 @@ function validarAdminFirebaseToken_(idToken) {
     });
 
     if (resp.getResponseCode() !== 200) {
-      return { autorizado: false, erro: 'Acesso negado ao painel administrativo.' };
+      return { valido: false, erro: 'Sessão Google inválida ou expirada.' };
     }
 
     const json = JSON.parse(resp.getContentText() || '{}');
     const user = (json.users && json.users[0]) ? json.users[0] : null;
-    if (!user) {
-      return { autorizado: false, erro: 'Acesso negado ao painel administrativo.' };
+    if (!user || user.emailVerified !== true || !user.email) {
+      return { valido: false, erro: 'Conta Google não verificada.' };
     }
 
-    const email = String(user.email || '').trim().toLowerCase();
-    const verified = user.emailVerified === true;
-    if (!verified || email !== EMAIL_ADMIN_AUTORIZADO) {
-      return { autorizado: false, erro: 'Acesso negado ao painel administrativo.' };
-    }
-
+    const email = String(user.email).trim().toLowerCase();
     if (ttlCache > 0) {
-      cache.put(cacheKey, '1', ttlCache);
+      cache.put(cacheKey, email, ttlCache);
     }
-    return { autorizado: true, email: email };
+    return { valido: true, email: email };
   } catch (err) {
-    return { autorizado: false, erro: 'Falha ao validar sessão administrativa.' };
+    const msg = err && err.message ? err.message : String(err);
+    if (msg.indexOf('permissions') !== -1 || msg.indexOf('external_request') !== -1) {
+      return { valido: false, erro: 'Permissão UrlFetchApp (script.external_request) não autorizada na conta implantadora do Apps Script (14cipmms@gmail.com).' };
+    }
+    return { valido: false, erro: 'Falha ao validar sessão Google no servidor.' };
   }
+}
+
+/**
+ * Validação fail-closed do Firebase ID Token restrita ao administrador autorizado (/adm).
+ */
+function validarAdminFirebaseToken_(idToken) {
+  const res = validarFirebaseTokenGeral_(idToken);
+  if (!res.valido) {
+    return { autorizado: false, erro: res.erro };
+  }
+  if (res.email !== EMAIL_ADMIN_AUTORIZADO) {
+    return { autorizado: false, erro: 'Acesso negado ao painel administrativo.' };
+  }
+  return { autorizado: true, email: res.email };
+}
+
+/**
+ * Verifica permissão de leitura para /eventos no Google Group da 14ª CIPM ou na aba Autorizados da planilha Registros Cartão Programa.
+ */
+function verificarAutorizacaoEventos_(email) {
+  const emailNorm = String(email || '').trim().toLowerCase();
+  if (!emailNorm) return { autorizado: false, motivo: 'E-mail não fornecido.' };
+
+  let erroPermissaoGrupo = '';
+  try {
+    if (EMAIL_GOOGLE_GROUP_EVENTOS) {
+      const grupo = GroupsApp.getGroupByEmail(EMAIL_GOOGLE_GROUP_EVENTOS);
+      if (grupo && grupo.hasUser(emailNorm)) {
+        return { autorizado: true, origem: 'Google Group (' + EMAIL_GOOGLE_GROUP_EVENTOS + ')' };
+      }
+    }
+  } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    if (msg.indexOf('permissions') !== -1 || msg.indexOf('groups') !== -1) {
+      erroPermissaoGrupo = 'Permissão Google Groups não autorizada na conta implantadora do Apps Script (14cipmms@gmail.com).';
+    }
+  }
+
+  try {
+    const ss = SpreadsheetApp.openById(ID_PLANILHA_EVENTOS);
+    const aba = ss.getSheetByName(ABA_EVENTOS_AUTORIZADOS);
+    if (aba) {
+      const ultimaLinha = aba.getLastRow();
+      const ultimaColuna = aba.getLastColumn();
+      if (ultimaLinha >= 1 && ultimaColuna >= 1) {
+        const matriz = aba.getRange(1, 1, ultimaLinha, ultimaColuna).getValues();
+        for (let r = 0; r < matriz.length; r++) {
+          for (let c = 0; c < matriz[r].length; c++) {
+            const celula = matriz[r][c] ? matriz[r][c].toString().trim().toLowerCase() : '';
+            if (celula === emailNorm || (celula.indexOf(emailNorm) !== -1 && emailNorm.indexOf('@') !== -1)) {
+              return { autorizado: true, origem: 'Aba Autorizados da Planilha' };
+            }
+          }
+        }
+      }
+    }
+  } catch (errSheet) {}
+
+  if (erroPermissaoGrupo) {
+    return { autorizado: false, erroConfiguracao: erroPermissaoGrupo };
+  }
+  return { autorizado: false, motivo: 'E-mail não encontrado no Google Group nem na aba Autorizados.' };
+}
+
+/**
+ * Lê ocorrências / SS da aba Página1 da planilha Registros Cartão Programa (somente leitura).
+ */
+function obterOcorrenciasEventos_() {
+  try {
+    const ss = SpreadsheetApp.openById(ID_PLANILHA_EVENTOS);
+    const aba = ss.getSheetByName(ABA_EVENTOS_OCORRENCIAS);
+    if (!aba) {
+      return { erro: "Aba '" + ABA_EVENTOS_OCORRENCIAS + "' não encontrada." };
+    }
+    const ultimaLinha = aba.getLastRow();
+    if (ultimaLinha < 2) {
+      return { ocorrencias: [] };
+    }
+    const dados = aba.getRange(2, 1, ultimaLinha - 1, 5).getDisplayValues();
+    const lista = [];
+    for (let i = 0; i < dados.length; i++) {
+      const dataStr = dados[i][0] ? dados[i][0].trim() : '';
+      const horaStr = dados[i][1] ? dados[i][1].trim() : '';
+      const mensagemStr = dados[i][2] ? dados[i][2].trim() : '';
+      const arquivoStr = dados[i][3] ? dados[i][3].trim() : '';
+      const atividadeStr = dados[i][4] ? dados[i][4].trim() : '';
+      if (!dataStr && !horaStr && !mensagemStr && !atividadeStr) continue;
+      lista.push({
+        data: dataStr,
+        hora: horaStr,
+        mensagem: mensagemStr,
+        arquivo: arquivoStr,
+        atividade: atividadeStr
+      });
+    }
+    return { ocorrencias: lista };
+  } catch (e) {
+    return { erro: 'Erro ao ler planilha de Eventos: ' + (e && e.message ? e.message : String(e)) };
+  }
+}
+
+/**
+ * Endpoint fail-closed acao=getOcorrencias para zerog.com.br/eventos.
+ */
+function handleGetOcorrenciasEventos_(idToken) {
+  const auth = validarFirebaseTokenGeral_(idToken);
+  if (!auth.valido) {
+    return {
+      erro: auth.erro || 'Acesso restrito. Faça login com sua conta Google autorizada.',
+      requerLogin: true
+    };
+  }
+  const checagem = verificarAutorizacaoEventos_(auth.email);
+  if (checagem.erroConfiguracao) {
+    return { erro: checagem.erroConfiguracao };
+  }
+  if (!checagem.autorizado) {
+    return {
+      erro: 'Acesso não autorizado para o e-mail: ' + auth.email + '. Seu e-mail não consta no grupo da 14ª CIPM nem na aba Autorizados da planilha.',
+      naoAutorizado: true,
+      email: auth.email,
+      detalhes: checagem.motivo
+    };
+  }
+  const dados = obterOcorrenciasEventos_();
+  if (!dados.erro) {
+    dados.usuario = auth.email;
+    dados.origemAuth = checagem.origem;
+  }
+  return dados;
 }
 
 function onOpen() {
