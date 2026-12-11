@@ -664,6 +664,24 @@ function configurarFirebaseWebApiKey(apiKey) {
 }
 
 /**
+ * Função pública (sem underline) para executar uma única vez no Editor do Apps Script:
+ * dispara o consentimento de UrlFetchApp e grava FIREBASE_WEB_API_KEY em ScriptProperties.
+ */
+function autorizarConexaoFirebase() {
+  const cfg = obterFirebaseWebApiKey_();
+  if (!cfg.apiKey) {
+    throw new Error(cfg.erro || 'Não foi possível obter FIREBASE_WEB_API_KEY.');
+  }
+  // Garante que a permissão UrlFetchApp está ativa em tempo de execução mesmo se a chave já estivesse salva
+  const ping = UrlFetchApp.fetch('https://zerog.com.br/__/firebase/init.json', { muteHttpExceptions: true });
+  if (ping.getResponseCode() !== 200) {
+    throw new Error('Falha ao validar conexão externa com zerog.com.br (HTTP ' + ping.getResponseCode() + ').');
+  }
+  Logger.log('Conexão Firebase autorizada e FIREBASE_WEB_API_KEY pronta.');
+  return { sucesso: true };
+}
+
+/**
  * Obtém FIREBASE_WEB_API_KEY de ScriptProperties ou faz auto-bootstrap a partir de zerog.com.br/__/firebase/init.json (fail-closed).
  */
 function obterFirebaseWebApiKey_() {

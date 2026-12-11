@@ -386,6 +386,19 @@ function doGet(e) {
 // ENDPOINT ENDURECIDO (zerog.com.br/eventos) - FIREBASE ID TOKEN FAIL-CLOSED
 // =========================================================================
 
+function autorizarConexaoFirebaseEventos() {
+  var apiKey = obterFirebaseWebApiKeyEventos_();
+  if (!apiKey) {
+    throw new Error('Não foi possível obter FIREBASE_WEB_API_KEY de zerog.com.br/__/firebase/init.json.');
+  }
+  var ping = UrlFetchApp.fetch('https://zerog.com.br/__/firebase/init.json', { muteHttpExceptions: true });
+  if (ping.getResponseCode() !== 200) {
+    throw new Error('Falha ao validar conexão externa com zerog.com.br (HTTP ' + ping.getResponseCode() + ').');
+  }
+  Logger.log('Conexão Firebase de Eventos autorizada e FIREBASE_WEB_API_KEY pronta.');
+  return { sucesso: true };
+}
+
 function obterFirebaseWebApiKeyEventos_() {
   var props = PropertiesService.getScriptProperties();
   var apiKey = String(props.getProperty('FIREBASE_WEB_API_KEY') || '').trim();
