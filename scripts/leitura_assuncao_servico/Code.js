@@ -1,7 +1,52 @@
+const MODO_TESTE = true;
 const ID_PLANILHA_CONTROLE = '18kLtJLfhy7jijao-VTz1t0lpkpYq00YyuPE_7yVefmA';
 const ABA_EFETIVO = 'todo_efetivo';
-const ABA_PLANTAO = 'Registro_Plantao';
-const ABA_GUARNICAO = 'Guarnicao_Policial';
+const ABA_PLANTAO = MODO_TESTE ? 'Registro_Plantao_Teste' : 'Registro_Plantao';
+const ABA_GUARNICAO = MODO_TESTE ? 'Guarnicao_Policial_Teste' : 'Guarnicao_Policial';
+const ABA_RESUMO = MODO_TESTE ? 'Resumo_Diario_Teste' : 'Resumo Diario';
+const ABA_OPERACOES = 'Config_Operacoes';
+const EMAIL_ADMIN_AUTORIZADO = 'actiber@gmail.com';
+const FUSO_HORARIO = 'America/Campo_Grande';
+const POSTOS_SEM_VTR = ['CFP', 'Auxiliar do CFP', 'Rádio Operador'];
+
+const CABECALHOS_PLANTAO = [
+  'ID_Turno', 'Data_Servico', 'Hora_Assuncao', 'Fracao', 'Posto_Equipe', 'Regime',
+  'VTR_Placa', 'VTR_Prefixo', 'KM_Inicial', 'Material_Carga', 'Obs_Assuncao',
+  'CMT_ou_Titular', 'Motorista', 'Patrulheiro', 'Despachante', 'Telefone_Funcional',
+  'KM_Final', 'KM_Rodado', 'Status_Turno', 'Carimbo_Registro'
+];
+
+const CABECALHOS_GUARNICAO = [
+  'ID_Turno', 'Data_Servico', 'Fracao', 'VTR_Placa', 'Policial',
+  'Funcao', 'Pontua_Equipe_VTR', 'Hora_Inicio', 'Hora_Fim'
+];
+
+const CABECALHOS_RESUMO = [
+  'Data/Hora', 'Operações Vigentes', 'OPM', 'Viaturas', 'Efetivo',
+  'Ocorrências Atendidas', 'Veículos Abordados', 'Pessoas Abordadas',
+  'MPU Fiscalizadas', 'Rondas Escolares', 'Policiamento Indígena', 'Palestras e Cursos',
+  'Sinistros de Trânsito', 'Veículos Removidos', 'Blitz Preventiva',
+  'Bloqueio / Barreira', 'AITs', 'Veículos Recuperados', 'Veículos (Crime)',
+  'Armas de Fogo', 'Pessoas à Delegacia', 'Menores Apreendidos',
+  'Presos Flagrante/TCO', 'Mandados Cumpridos', 'Drogas Apreendidas',
+  'Outras Apreensões', 'Quantidade de ROs', 'Descrição / Nº dos ROs', 'Observações',
+  'ID_Resumo', 'ID_Turno', 'Data_Servico', 'Posto_Equipe', 'VTR_Placa',
+  'Origem_Lancamento', 'STATUS_SISTEMA'
+];
+
+const CABECALHOS_OPERACOES = ['Nome', 'Data_Inicio', 'Data_Fim', 'Ativa'];
+const OPERACOES_SEMENTE = [
+  ['Op. Integrada Mulher Segura', '2026-09-01', '2027-01-01', true],
+  ['Operação Boas Festas 2026', '2026-12-01', '2027-01-04', true]
+];
+
+const VERIF_CONFIG = {
+  OPMS_PADRAO: ['Sede', '2° PEL Iguatemi', '3° PEL Japorã', '4° PEL Eldorado'],
+  COR_FALTANTE: '#EA4335',
+  COR_TEXTO_BRANCO: '#FFFFFF',
+  COR_DIVERGENTE: '#FF9900',
+  COR_TEXTO_PRETO: '#000000'
+};
 
 // Base oficial completa de contingência (77 Policiais)
 const EFETIVO_OFICIAL_PADRAO = [
@@ -540,38 +585,12 @@ const EFETIVO_OFICIAL_PADRAO = [
 ];
 
 function doGet(e) {
-  if (e && e.parameter && e.parameter.executarCarga === 'sim') {
-    const res = executarCargaHistoricaWhatsApp();
-    return HtmlService.createHtmlOutput(
-      '<div style="font-family:sans-serif;padding:30px;text-align:center;max-width:600px;margin:auto;">' +
-      '<h2 style="color:#134e4a;">✅ Carga Histórica da 14ª CIPM Concluída com Sucesso!</h2>' +
-      '<p style="font-size:16px;"><strong>Plantões importados:</strong> ' + res.plantoesImportados + '</p>' +
-      '<p style="font-size:16px;"><strong>Registros de guarnição policial:</strong> ' + res.registrosGuarnicao + '</p>' +
-      '<p style="color:#666;margin-top:20px;">Todos os registros desde 01/10/2026 foram inseridos nas abas <code>Registro_Plantao</code> e <code>Guarnicao_Policial</code> da planilha oficial.</p>' +
-      '</div>'
-    ).setTitle('Carga Histórica - 14ª CIPM');
-  }
-
-  if (e && e.parameter && e.parameter.padronizar === 'sim') {
-    const res = padronizarFracoesPlanilha();
-    return HtmlService.createHtmlOutput(
-      '<div style="font-family:sans-serif;padding:30px;text-align:center;max-width:600px;margin:auto;">' +
-      '<h2 style="color:#134e4a;">✅ Padronização de Frações Concluída!</h2>' +
-      '<p style="font-size:16px;"><strong>Linhas de plantão atualizadas:</strong> ' + res.plantaoAlterados + '</p>' +
-      '<p style="font-size:16px;"><strong>Linhas de guarnição atualizadas:</strong> ' + res.guarnicaoAlterados + '</p>' +
-      '<p style="color:#666;margin-top:20px;">Todas as frações agora utilizam o padrão unificado: Sede, 2° PEL Iguatemi, 3° PEL Japorã, 4° PEL Eldorado e Morumbi.</p>' +
-      '</div>'
-    ).setTitle('Padronização de Frações - 14ª CIPM');
-  }
-
-    if (e && e.parameter && e.parameter.acao === 'getDadosIniciais') {
-    const res = getDadosIniciais();
-    return ContentService.createTextOutput(JSON.stringify(res))
-      .setMimeType(ContentService.MimeType.JSON);
+  if (e && e.parameter && e.parameter.acao === 'getDadosIniciais') {
+    return jsonResponse_(getDadosIniciais());
   }
 
   return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('14ª CIPM - Assunção e Encerramento')
+    .setTitle('14ª CIPM - Assunção e Resumo Diário')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
@@ -582,27 +601,146 @@ function doPost(e) {
     if (e && e.postData && e.postData.contents) {
       body = JSON.parse(e.postData.contents);
     }
-    const acao = body.acao || (e && e.parameter && e.parameter.acao);
+    const acao = String((body && body.acao) || (e && e.parameter && e.parameter.acao) || '').trim();
 
-    if (acao === 'salvarAssuncao' || body.equipes) {
-      const res = salvarAssuncao(body);
-      return ContentService.createTextOutput(JSON.stringify(res))
-        .setMimeType(ContentService.MimeType.JSON);
-    } else if (acao === 'salvarEncerramento') {
-      const res = salvarEncerramento(body);
-      return ContentService.createTextOutput(JSON.stringify(res))
-        .setMimeType(ContentService.MimeType.JSON);
-    } else if (acao === 'getDadosIniciais') {
-      const res = getDadosIniciais();
-      return ContentService.createTextOutput(JSON.stringify(res))
-        .setMimeType(ContentService.MimeType.JSON);
+    if (acao === 'getDadosIniciais') {
+      return jsonResponse_(getDadosIniciais());
+    }
+    if (acao === 'salvarAssuncao') {
+      return jsonResponse_(salvarAssuncao(body));
+    }
+    if (acao === 'salvarResumoDiario') {
+      return jsonResponse_(salvarResumoDiario(body));
     }
 
-    return ContentService.createTextOutput(JSON.stringify({ sucesso: false, erro: 'Ação não reconhecida' }))
-      .setMimeType(ContentService.MimeType.JSON);
+    // Fallback legado estrito: apenas quando acao não foi informada e body.equipes é array
+    if (!acao && body && Array.isArray(body.equipes)) {
+      return jsonResponse_(salvarAssuncao(body));
+    }
+
+    const acoesAdmin = [
+      'getAdminDados',
+      'verificarEDeduplicarAdm',
+      'editarResumo',
+      'excluirResumo',
+      'salvarEscalaRapidaAdm',
+      'remanejarPolicial',
+      'salvarOperacoes'
+    ];
+
+    if (acoesAdmin.indexOf(acao) !== -1) {
+      const auth = validarAdminFirebaseToken_(body && body.idToken);
+      if (!auth.autorizado) {
+        return jsonResponse_({ sucesso: false, naoAutorizado: true, erro: auth.erro });
+      }
+      if (acao === 'getAdminDados') return jsonResponse_(getAdminDados_(body));
+      if (acao === 'verificarEDeduplicarAdm') return jsonResponse_(verificarEDeduplicarAdm_(body));
+      if (acao === 'editarResumo') return jsonResponse_(editarResumo_(body));
+      if (acao === 'excluirResumo') return jsonResponse_(excluirResumo_(body));
+      if (acao === 'salvarEscalaRapidaAdm') return jsonResponse_(salvarEscalaRapidaAdm_(body));
+      if (acao === 'remanejarPolicial') return jsonResponse_(remanejarPolicial_(body));
+      if (acao === 'salvarOperacoes') return jsonResponse_(salvarOperacoes_(body));
+    }
+
+    return jsonResponse_({ sucesso: false, erro: 'Ação não reconhecida: ' + (acao || '(vazia)') });
   } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ sucesso: false, erro: err.toString() }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return jsonResponse_({ sucesso: false, erro: err && err.message ? err.message : String(err) });
+  }
+}
+
+function jsonResponse_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Configura uma única vez a FIREBASE_WEB_API_KEY via ScriptProperties.
+ */
+function configurarFirebaseWebApiKey(apiKey) {
+  const chave = String(apiKey || '').trim();
+  if (!chave) throw new Error('Informe uma API Key válida.');
+  PropertiesService.getScriptProperties().setProperty('FIREBASE_WEB_API_KEY', chave);
+  return { sucesso: true };
+}
+
+/**
+ * Validação fail-closed do Firebase ID Token via Identity Toolkit accounts:lookup.
+ */
+function validarAdminFirebaseToken_(idToken) {
+  const apiKey = String(PropertiesService.getScriptProperties().getProperty('FIREBASE_WEB_API_KEY') || '').trim();
+  if (!apiKey) {
+    return { autorizado: false, erro: 'Configuração de autenticação (FIREBASE_WEB_API_KEY) ausente no servidor.' };
+  }
+
+  const token = String(idToken || '').trim();
+  if (!token) {
+    return { autorizado: false, erro: 'Acesso negado ao painel administrativo. Token ausente.' };
+  }
+
+  const partes = token.split('.');
+  if (partes.length !== 3) {
+    return { autorizado: false, erro: 'Acesso negado ao painel administrativo. Token inválido.' };
+  }
+
+  let exp = 0;
+  try {
+    const payloadBytes = Utilities.base64DecodeWebSafe(partes[1]);
+    const payloadJson = Utilities.newBlob(payloadBytes).getDataAsString('UTF-8');
+    const payload = JSON.parse(payloadJson);
+    exp = Number(payload && payload.exp) || 0;
+  } catch (e) {
+    return { autorizado: false, erro: 'Acesso negado ao painel administrativo. Token malformado.' };
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (exp > 0 && exp <= nowSec) {
+    return { autorizado: false, erro: 'Sessão expirada. Faça login novamente.' };
+  }
+
+  const ttlCache = exp > 0 ? Math.min(300, Math.max(0, exp - nowSec - 5)) : 60;
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token);
+  const hashHex = digest.map(function (b) {
+    const v = b < 0 ? b + 256 : b;
+    return ('0' + v.toString(16)).slice(-2);
+  }).join('');
+  const cacheKey = 'ADM_AUTH_' + hashHex;
+  const cache = CacheService.getScriptCache();
+
+  if (ttlCache > 0 && cache.get(cacheKey) === '1') {
+    return { autorizado: true, email: EMAIL_ADMIN_AUTORIZADO };
+  }
+
+  try {
+    const url = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey);
+    const resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ idToken: token }),
+      muteHttpExceptions: true
+    });
+
+    if (resp.getResponseCode() !== 200) {
+      return { autorizado: false, erro: 'Acesso negado ao painel administrativo.' };
+    }
+
+    const json = JSON.parse(resp.getContentText() || '{}');
+    const user = (json.users && json.users[0]) ? json.users[0] : null;
+    if (!user) {
+      return { autorizado: false, erro: 'Acesso negado ao painel administrativo.' };
+    }
+
+    const email = String(user.email || '').trim().toLowerCase();
+    const verified = user.emailVerified === true;
+    if (!verified || email !== EMAIL_ADMIN_AUTORIZADO) {
+      return { autorizado: false, erro: 'Acesso negado ao painel administrativo.' };
+    }
+
+    if (ttlCache > 0) {
+      cache.put(cacheKey, '1', ttlCache);
+    }
+    return { autorizado: true, email: email };
+  } catch (err) {
+    return { autorizado: false, erro: 'Falha ao validar sessão administrativa.' };
   }
 }
 
@@ -610,10 +748,10 @@ function onOpen() {
   try {
     SpreadsheetApp.getUi()
       .createMenu('14ª CIPM')
-      .addItem('📥 Importar Histórico WhatsApp (desde 01/10/2026)', 'executarCargaHistoricaWhatsAppMenu')
+      .addItem('🔍 Verificar Seleção (Resumos Diários)', 'processarLancamentosSelecionados')
       .addItem('🔄 Padronizar Frações (Sede, 2° PEL...)', 'padronizarFracoesMenu')
       .addToUi();
-  } catch(e) {}
+  } catch (e) {}
 }
 
 function padronizarFracoesMenu() {
@@ -650,47 +788,38 @@ function padronizarFracoesPlanilha() {
     'PORTO MORUMBI': 'Morumbi'
   };
 
-  const sheetP = ss.getSheetByName(ABA_PLANTAO);
-  let alteradosP = 0;
-  if (sheetP && sheetP.getLastRow() > 1) {
-    const rangeP = sheetP.getRange(2, 4, sheetP.getLastRow() - 1, 1);
-    const valoresP = rangeP.getValues();
-    for (let i = 0; i < valoresP.length; i++) {
-      const v = String(valoresP[i][0] || '').trim();
+  function padronizarAba(nomeAba, nomesColunaFracao) {
+    const sheet = ss.getSheetByName(nomeAba);
+    if (!sheet || sheet.getLastRow() < 2) return 0;
+    const hMap = mapearCabecalhos_(sheet);
+    const colIdx = resolverIndiceColuna_(hMap, nomesColunaFracao);
+    if (colIdx < 0) return 0;
+
+    const range = sheet.getRange(2, colIdx + 1, sheet.getLastRow() - 1, 1);
+    const valores = range.getValues();
+    let alterados = 0;
+    for (let i = 0; i < valores.length; i++) {
+      const v = String(valores[i][0] || '').trim();
       if (mapa[v]) {
-        valoresP[i][0] = mapa[v];
-        alteradosP++;
+        valores[i][0] = mapa[v];
+        alterados++;
       }
     }
-    if (alteradosP > 0) rangeP.setValues(valoresP);
+    if (alterados > 0) range.setValues(valores);
+    return alterados;
   }
 
-  const sheetG = ss.getSheetByName(ABA_GUARNICAO);
-  let alteradosG = 0;
-  if (sheetG && sheetG.getLastRow() > 1) {
-    const rangeG = sheetG.getRange(2, 3, sheetG.getLastRow() - 1, 1);
-    const valoresG = rangeG.getValues();
-    for (let i = 0; i < valoresG.length; i++) {
-      const v = String(valoresG[i][0] || '').trim();
-      if (mapa[v]) {
-        valoresG[i][0] = mapa[v];
-        alteradosG++;
-      }
-    }
-    if (alteradosG > 0) rangeG.setValues(valoresG);
-  }
+  const alteradosP = padronizarAba(ABA_PLANTAO, ['Fracao']);
+  const alteradosG = padronizarAba(ABA_GUARNICAO, ['Fracao']);
 
   return { sucesso: true, plantaoAlterados: alteradosP, guarnicaoAlterados: alteradosG };
 }
 
-/**
- * Obtém a planilha ativa (quando vinculado) ou abre pelo ID oficial da 14ª CIPM
- */
 function obterPlanilha_() {
   try {
     const ativa = SpreadsheetApp.getActiveSpreadsheet();
     if (ativa && ativa.getId() === ID_PLANILHA_CONTROLE) return ativa;
-  } catch(e) {}
+  } catch (e) {}
   return SpreadsheetApp.openById(ID_PLANILHA_CONTROLE);
 }
 
@@ -698,34 +827,129 @@ function normalizarPlaca_(placa) {
   return String(placa || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
+function normalizarChaveHeader_(str) {
+  return String(str || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function mapearCabecalhos_(sheetOrRow) {
+  let row = [];
+  if (Array.isArray(sheetOrRow)) {
+    row = sheetOrRow;
+  } else if (sheetOrRow && sheetOrRow.getLastColumn) {
+    const lastCol = sheetOrRow.getLastColumn();
+    if (lastCol > 0 && sheetOrRow.getLastRow() > 0) {
+      row = sheetOrRow.getRange(1, 1, 1, lastCol).getValues()[0];
+    }
+  }
+  const byExact = {};
+  const byNorm = {};
+  for (let c = 0; c < row.length; c++) {
+    const raw = String(row[c] || '').trim();
+    if (!raw) continue;
+    if (byExact[raw] === undefined) byExact[raw] = c;
+    const norm = normalizarChaveHeader_(raw);
+    if (norm && byNorm[norm] === undefined) byNorm[norm] = c;
+  }
+  return { byExact: byExact, byNorm: byNorm, length: row.length };
+}
+
+function resolverIndiceColuna_(headerMap, nomesPossiveis) {
+  const lista = Array.isArray(nomesPossiveis) ? nomesPossiveis : [nomesPossiveis];
+  for (let i = 0; i < lista.length; i++) {
+    const nome = lista[i];
+    if (headerMap.byExact[nome] !== undefined) return headerMap.byExact[nome];
+    const norm = normalizarChaveHeader_(nome);
+    if (norm && headerMap.byNorm[norm] !== undefined) return headerMap.byNorm[norm];
+  }
+  return -1;
+}
+
+function obterValorCol_(row, headerMap, nomesPossiveis) {
+  const idx = resolverIndiceColuna_(headerMap, nomesPossiveis);
+  if (idx < 0 || idx >= row.length) return '';
+  return row[idx];
+}
+
+function garantirCabecalhos_(sheet, cabecalhosEsperados) {
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(cabecalhosEsperados);
+    return mapearCabecalhos_(cabecalhosEsperados);
+  }
+  const atualMap = mapearCabecalhos_(sheet);
+  const faltantes = [];
+  cabecalhosEsperados.forEach(function (colName) {
+    if (resolverIndiceColuna_(atualMap, colName) < 0) {
+      faltantes.push(colName);
+    }
+  });
+  if (faltantes.length > 0) {
+    const startCol = Math.max(sheet.getLastColumn(), atualMap.length) + 1;
+    sheet.getRange(1, startCol, 1, faltantes.length).setValues([faltantes]);
+  }
+  return mapearCabecalhos_(sheet);
+}
+
+function construirLinhaPorCabecalho_(headerMap, mapaValores) {
+  const width = Math.max(headerMap.length, 1);
+  const arr = new Array(width).fill('');
+  Object.keys(mapaValores).forEach(function (chave) {
+    const idx = resolverIndiceColuna_(headerMap, chave);
+    if (idx >= 0) {
+      arr[idx] = mapaValores[chave];
+    }
+  });
+  return arr;
+}
+
+function atualizarCamposNaLinha_(sheet, rowNum, headerMap, mapaValores) {
+  const chaves = Object.keys(mapaValores);
+  chaves.forEach(function (chave) {
+    const idx = resolverIndiceColuna_(headerMap, chave);
+    if (idx >= 0) {
+      sheet.getRange(rowNum, idx + 1).setValue(mapaValores[chave]);
+    }
+  });
+}
+
 function getDadosIniciais() {
   try {
     const ss = obterPlanilha_();
     const efetivo = listarEfetivo_(ss);
     const dadosPlantao = obterDadosPlantao_(ss);
-    return { 
+    const operacoesLista = obterOperacoesVigentes_(ss);
+    return {
       sucesso: true,
-      efetivo: (efetivo && efetivo.length >= 10) ? efetivo : EFETIVO_OFICIAL_PADRAO, 
+      modoTeste: MODO_TESTE,
+      efetivo: (efetivo && efetivo.length >= 10) ? efetivo : EFETIVO_OFICIAL_PADRAO,
       turnosAbertos: dadosPlantao.turnosAbertos || [],
       kmPorVtr: dadosPlantao.kmPorVtr || {},
-      equipesPorCmt: dadosPlantao.equipesPorCmt || {}
+      equipesPorCmt: dadosPlantao.equipesPorCmt || {},
+      operacoesLista: operacoesLista
     };
   } catch (err) {
     Logger.log('Erro em getDadosIniciais: ' + err.toString());
     return {
       sucesso: false,
+      modoTeste: MODO_TESTE,
       erro: err.toString(),
       efetivo: EFETIVO_OFICIAL_PADRAO,
       turnosAbertos: [],
       kmPorVtr: {},
-      equipesPorCmt: {}
+      equipesPorCmt: {},
+      operacoesLista: []
     };
   }
 }
 
 function formatarTelefone_(tel) {
   if (tel === null || tel === undefined || tel === '') return '';
-  let str = (typeof tel === 'number') ? tel.toFixed(0) : String(tel).trim();
+  const str = (typeof tel === 'number') ? tel.toFixed(0) : String(tel).trim();
   const limpo = str.replace(/\D/g, '');
   if (limpo.length === 11) {
     return '(' + limpo.slice(0, 2) + ') ' + limpo.slice(2, 7) + '-' + limpo.slice(7);
@@ -737,16 +961,19 @@ function formatarTelefone_(tel) {
 
 function listarEfetivo_(ss) {
   const sheet = ss.getSheetByName(ABA_EFETIVO);
-  if (!sheet) return [];
+  if (!sheet || sheet.getLastRow() < 2) return [];
   const dados = sheet.getDataRange().getValues();
+  const hMap = mapearCabecalhos_(dados[0]);
   const lista = [];
 
   for (let i = 1; i < dados.length; i++) {
-    const grad = String(dados[i][2] || '').trim();
-    const cidade = String(dados[i][3] || '').trim().toUpperCase();
-    const nomeGuerra = String(dados[i][4] || '').trim();
-    const nomeCompleto = String(dados[i][5] || '').trim();
-    const telefone = dados[i][8];
+    const row = dados[i];
+    const grad = String(obterValorCol_(row, hMap, ['Grad', 'Graduacao', 'Posto_Graduacao', 'Patente']) || row[2] || '').trim();
+    const cidade = String(obterValorCol_(row, hMap, ['Cidade', 'Lotacao', 'Municipio', 'Fracao']) || row[3] || '').trim().toUpperCase();
+    const nomeGuerra = String(obterValorCol_(row, hMap, ['Nome_Guerra', 'Nome de Guerra', 'Guerra']) || row[4] || '').trim();
+    const nomeCompleto = String(obterValorCol_(row, hMap, ['Nome_Completo', 'Nome Completo', 'Nome']) || row[5] || '').trim();
+    const telefone = obterValorCol_(row, hMap, ['Telefone', 'Celular', 'Contato', 'Fone']) || row[8];
+
     if (!nomeGuerra && !nomeCompleto) continue;
 
     const gradCurta = grad ? grad.split(' ')[0] : '';
@@ -761,14 +988,102 @@ function listarEfetivo_(ss) {
     });
   }
 
-  lista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  lista.sort(function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); });
   return lista;
 }
 
-/**
- * Lê Registro_Plantao em uma única chamada e retorna turnos abertos,
- * último KM por viatura (placa normalizada e original) e última guarnição por CMT.
- */
+function obterOuCriarAbaOperacoes_(ss) {
+  let sheet = ss.getSheetByName(ABA_OPERACOES);
+  if (!sheet) {
+    sheet = ss.insertSheet(ABA_OPERACOES);
+    sheet.appendRow(CABECALHOS_OPERACOES);
+    if (OPERACOES_SEMENTE.length > 0) {
+      sheet.getRange(2, 2, OPERACOES_SEMENTE.length, 2).setNumberFormat('@');
+      sheet.getRange(2, 1, OPERACOES_SEMENTE.length, 4).setValues(OPERACOES_SEMENTE);
+    }
+  } else {
+    garantirCabecalhos_(sheet, CABECALHOS_OPERACOES);
+    if (sheet.getLastRow() < 2 && OPERACOES_SEMENTE.length > 0) {
+      sheet.getRange(2, 2, OPERACOES_SEMENTE.length, 2).setNumberFormat('@');
+      sheet.getRange(2, 1, OPERACOES_SEMENTE.length, 4).setValues(OPERACOES_SEMENTE);
+    }
+  }
+  return sheet;
+}
+
+function formatarDataIsoCelula_(valor) {
+  if (valor === null || valor === undefined || valor === '') return '';
+  if (valor instanceof Date && !isNaN(valor.getTime())) {
+    return Utilities.formatDate(valor, FUSO_HORARIO, 'yyyy-MM-dd');
+  }
+  const str = String(valor).trim();
+  const isoMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    return isoMatch[1] + '-' + ('0' + isoMatch[2]).slice(-2) + '-' + ('0' + isoMatch[3]).slice(-2);
+  }
+  const brMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (brMatch) {
+    const ano = brMatch[3].length === 2 ? ('20' + brMatch[3]) : brMatch[3];
+    return ano + '-' + ('0' + brMatch[2]).slice(-2) + '-' + ('0' + brMatch[1]).slice(-2);
+  }
+  return str;
+}
+
+function parseBooleano_(val) {
+  if (val === true || val === 1) return true;
+  if (val === false || val === 0 || val === null || val === undefined) return false;
+  const s = String(val).trim().toUpperCase();
+  return s === 'TRUE' || s === 'SIM' || s === '1' || s === 'VERDADEIRO';
+}
+
+function obterOperacoesVigentes_(ss) {
+  const sheet = obterOuCriarAbaOperacoes_(ss);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const dados = sheet.getDataRange().getValues();
+  const hMap = mapearCabecalhos_(dados[0]);
+  const lista = [];
+
+  for (let i = 1; i < dados.length; i++) {
+    const nome = String(obterValorCol_(dados[i], hMap, 'Nome') || '').trim();
+    if (!nome) continue;
+    const dataInicio = formatarDataIsoCelula_(obterValorCol_(dados[i], hMap, 'Data_Inicio'));
+    const dataFim = formatarDataIsoCelula_(obterValorCol_(dados[i], hMap, 'Data_Fim'));
+    const ativa = parseBooleano_(obterValorCol_(dados[i], hMap, 'Ativa'));
+    lista.push({
+      nome: nome,
+      dataInicio: dataInicio,
+      dataFim: dataFim,
+      ativa: ativa
+    });
+  }
+  return lista;
+}
+
+function contarIntegrantesEquipe_(cmt, mot, ptr, desp) {
+  let count = 0;
+  [cmt, mot, ptr, desp].forEach(function (v) {
+    if (v && String(v).trim() !== '') count++;
+  });
+  return count;
+}
+
+function coletarTurnosComResumo_(ss) {
+  const setTurnos = {};
+  const sheetResumo = ss.getSheetByName(ABA_RESUMO);
+  if (!sheetResumo || sheetResumo.getLastRow() < 2) return setTurnos;
+
+  const dadosR = sheetResumo.getDataRange().getValues();
+  const hMapR = mapearCabecalhos_(dadosR[0]);
+  for (let i = 1; i < dadosR.length; i++) {
+    const idTurnoR = String(obterValorCol_(dadosR[i], hMapR, 'ID_Turno') || '').trim();
+    const statusSist = String(obterValorCol_(dadosR[i], hMapR, 'STATUS_SISTEMA') || '').trim().toUpperCase();
+    if (idTurnoR && statusSist !== 'FALTANTE_AUDITORIA') {
+      setTurnos[idTurnoR] = true;
+    }
+  }
+  return setTurnos;
+}
+
 function obterDadosPlantao_(ss) {
   const sheet = ss.getSheetByName(ABA_PLANTAO);
   const turnosAbertos = [];
@@ -780,31 +1095,53 @@ function obterDadosPlantao_(ss) {
   }
 
   const dados = sheet.getDataRange().getValues();
+  const hMap = mapearCabecalhos_(dados[0]);
+  const turnosJaComResumo = coletarTurnosComResumo_(ss);
 
-  // 1. Coleta turnos em andamento (ordem cronológica invertida para mostrar os mais recentes primeiro)
   for (let i = 1; i < dados.length; i++) {
-    const status = String(dados[i][22] || '').trim();
-    if (status === 'Em andamento') {
-      const dataBr = formatarDataCelula_(dados[i][1]);
+    const row = dados[i];
+    const idTurno = String(obterValorCol_(row, hMap, 'ID_Turno') || '').trim();
+    if (!idTurno) continue;
+
+    const status = String(obterValorCol_(row, hMap, 'Status_Turno') || '').trim();
+    if (status === 'Em andamento' && !turnosJaComResumo[idTurno]) {
+      const cmt = String(obterValorCol_(row, hMap, 'CMT_ou_Titular') || '').trim();
+      const motorista = String(obterValorCol_(row, hMap, 'Motorista') || '').trim();
+      const patrulheiro = String(obterValorCol_(row, hMap, 'Patrulheiro') || '').trim();
+      const despachante = String(obterValorCol_(row, hMap, 'Despachante') || '').trim();
+      const kmIniRaw = obterValorCol_(row, hMap, 'KM_Inicial');
+      const kmInicialVal = (kmIniRaw === '' || kmIniRaw === null || kmIniRaw === undefined)
+        ? ''
+        : (isNaN(Number(kmIniRaw)) ? '' : Number(kmIniRaw));
+
       turnosAbertos.push({
-        idTurno: String(dados[i][0]),
-        data: dataBr,
-        fracao: String(dados[i][3]),
-        posto: String(dados[i][4]),
-        vtr: String(dados[i][6]),
-        kmInicial: Number(dados[i][8]) || 0,
-        cmt: String(dados[i][11] || '')
+        idTurno: idTurno,
+        data: formatarDataCelula_(obterValorCol_(row, hMap, 'Data_Servico')),
+        horaAssuncao: String(obterValorCol_(row, hMap, 'Hora_Assuncao') || '').trim(),
+        fracao: String(obterValorCol_(row, hMap, 'Fracao') || '').trim(),
+        posto: String(obterValorCol_(row, hMap, 'Posto_Equipe') || '').trim(),
+        regime: String(obterValorCol_(row, hMap, 'Regime') || '24h').trim(),
+        vtr: String(obterValorCol_(row, hMap, 'VTR_Placa') || '').trim(),
+        vtrPrefixo: String(obterValorCol_(row, hMap, 'VTR_Prefixo') || '').trim(),
+        kmInicial: kmInicialVal,
+        materialCarga: String(obterValorCol_(row, hMap, 'Material_Carga') || 'S/A').trim(),
+        cmt: cmt,
+        motorista: motorista,
+        patrulheiro: patrulheiro,
+        despachante: despachante,
+        telefoneFuncional: String(obterValorCol_(row, hMap, 'Telefone_Funcional') || '').trim(),
+        efetivoCount: contarIntegrantesEquipe_(cmt, motorista, patrulheiro, despachante)
       });
     }
   }
   turnosAbertos.reverse();
 
-  // 2. Varre de baixo para cima (mais recente para o mais antigo) para histórico de KM e equipes
   for (let i = dados.length - 1; i >= 1; i--) {
-    const placaRaw = String(dados[i][6] || '').trim().toUpperCase();
+    const row = dados[i];
+    const placaRaw = String(obterValorCol_(row, hMap, 'VTR_Placa') || '').trim().toUpperCase();
     const placaNorm = normalizarPlaca_(placaRaw);
-    const kmFinal = Number(dados[i][16]) || 0;
-    const kmInicial = Number(dados[i][8]) || 0;
+    const kmFinal = Number(obterValorCol_(row, hMap, 'KM_Final')) || 0;
+    const kmInicial = Number(obterValorCol_(row, hMap, 'KM_Inicial')) || 0;
     const kmReferencia = kmFinal > 0 ? kmFinal : kmInicial;
 
     if (placaNorm && kmReferencia > 0 && !kmPorVtr[placaNorm]) {
@@ -814,12 +1151,12 @@ function obterDadosPlantao_(ss) {
       kmPorVtr[placaRaw] = kmReferencia;
     }
 
-    const cmt = String(dados[i][11] || '').trim();
+    const cmt = String(obterValorCol_(row, hMap, 'CMT_ou_Titular') || '').trim();
     if (cmt && !equipesPorCmt[cmt]) {
       equipesPorCmt[cmt] = {
-        motorista: String(dados[i][12] || '').trim(),
-        patrulheiro: String(dados[i][13] || '').trim(),
-        despachante: String(dados[i][14] || '').trim()
+        motorista: String(obterValorCol_(row, hMap, 'Motorista') || '').trim(),
+        patrulheiro: String(obterValorCol_(row, hMap, 'Patrulheiro') || '').trim(),
+        despachante: String(obterValorCol_(row, hMap, 'Despachante') || '').trim()
       };
     }
   }
@@ -831,13 +1168,18 @@ function listarTurnosAbertos_(ss) {
   return obterDadosPlantao_(ss).turnosAbertos;
 }
 
-/**
- * Varre o histórico de plantões para obter o último KM final de cada viatura
- * e a última guarnição registrada com cada comandante
- */
 function obterHistoricoPlantao_(ss) {
   const dados = obterDadosPlantao_(ss);
   return { kmPorVtr: dados.kmPorVtr, equipesPorCmt: dados.equipesPorCmt };
+}
+
+function calcularPontuaVtr_(posto, vtrPlaca, funcao) {
+  const placaLimpa = String(vtrPlaca || '').trim();
+  if (!placaLimpa) return 'Não';
+  if (POSTOS_SEM_VTR.indexOf(String(posto || '').trim()) !== -1) return 'Não';
+  const f = String(funcao || '').trim().toLowerCase();
+  if (f === 'despachante') return 'Não';
+  return 'Sim';
 }
 
 function salvarAssuncao(dados) {
@@ -845,24 +1187,17 @@ function salvarAssuncao(dados) {
   lock.waitLock(15000);
   try {
     const ss = obterPlanilha_();
-    const sheetPlantao = obterOuCriarAba_(ss, ABA_PLANTAO, [
-      'ID_Turno', 'Data_Servico', 'Hora_Assuncao', 'Fracao', 'Posto_Equipe', 'Regime',
-      'VTR_Placa', 'VTR_Prefixo', 'KM_Inicial', 'Material_Carga', 'Obs_Assuncao',
-      'CMT_ou_Titular', 'Motorista', 'Patrulheiro', 'Despachante', 'Telefone_Funcional',
-      'KM_Final', 'KM_Rodado', 'Abordagens_Pessoas', 'Abordagens_Veiculos',
-      'Autos_Infracao', 'Remocoes_Veiculos', 'Status_Turno', 'Carimbo_Registro'
-    ]);
-
-    const sheetGuarnicao = obterOuCriarAba_(ss, ABA_GUARNICAO, [
-      'ID_Turno', 'Data_Servico', 'Fracao', 'VTR_Placa', 'Policial', 'Funcao', 'Pontua_Equipe_VTR'
-    ]);
+    const sheetPlantao = obterOuCriarAba_(ss, ABA_PLANTAO, CABECALHOS_PLANTAO);
+    const sheetGuarnicao = obterOuCriarAba_(ss, ABA_GUARNICAO, CABECALHOS_GUARNICAO);
+    const hMapPlantao = garantirCabecalhos_(sheetPlantao, CABECALHOS_PLANTAO);
+    const hMapGuarnicao = garantirCabecalhos_(sheetGuarnicao, CABECALHOS_GUARNICAO);
 
     const lista = (dados.equipes && Array.isArray(dados.equipes) && dados.equipes.length > 0)
       ? dados.equipes
       : [dados];
 
     const resultados = [];
-    lista.forEach(function (eq, idx) {
+    lista.forEach(function (eq) {
       const item = {
         data:             dados.data || eq.data,
         hora:             dados.hora || eq.hora,
@@ -881,13 +1216,14 @@ function salvarAssuncao(dados) {
         patrulheiro:      eq.patrulheiro,
         despachante:      eq.despachante
       };
-      resultados.push(salvarUmaEquipeAssuncao_(ss, sheetPlantao, sheetGuarnicao, item));
+      resultados.push(salvarUmaEquipeAssuncao_(sheetPlantao, hMapPlantao, sheetGuarnicao, hMapGuarnicao, item));
     });
 
     SpreadsheetApp.flush();
 
     return {
       sucesso: true,
+      modoTeste: MODO_TESTE,
       totalEquipes: resultados.length,
       resultados: resultados,
       idTurnos: resultados.map(function (r) { return r.idTurno; }),
@@ -899,13 +1235,42 @@ function salvarAssuncao(dados) {
   }
 }
 
-function salvarUmaEquipeAssuncao_(ss, sheetPlantao, sheetGuarnicao, dados) {
-  const dataIso = (dados.data && String(dados.data).trim())
-    ? String(dados.data).trim()
-    : Utilities.formatDate(new Date(), 'America/Campo_Grande', 'yyyy-MM-dd');
-  const partesData = dataIso.split('-');
-  const dataBr = partesData.length === 3 ? `${partesData[2]}/${partesData[1]}/${partesData[0]}` : dataIso;
-  const carimbo = Utilities.formatDate(new Date(), 'America/Campo_Grande', 'dd/MM/yyyy HH:mm:ss');
+function normalizarDataEntradaBr_(valorData) {
+  const bruto = String(valorData || '').trim();
+  if (!bruto) {
+    const hojeIso = Utilities.formatDate(new Date(), FUSO_HORARIO, 'yyyy-MM-dd');
+    const p = hojeIso.split('-');
+    return { iso: hojeIso, br: p[2] + '/' + p[1] + '/' + p[0] };
+  }
+  const matchIso = bruto.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (matchIso) {
+    return { iso: bruto, br: matchIso[3] + '/' + matchIso[2] + '/' + matchIso[1] };
+  }
+  const matchBr = bruto.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (matchBr) {
+    const d = ('0' + matchBr[1]).slice(-2);
+    const m = ('0' + matchBr[2]).slice(-2);
+    const y = matchBr[3];
+    return { iso: y + '-' + m + '-' + d, br: d + '/' + m + '/' + y };
+  }
+  return { iso: bruto, br: bruto };
+}
+
+function salvarUmaEquipeAssuncao_(sheetPlantao, hMapPlantao, sheetGuarnicao, hMapGuarnicao, dados) {
+  const dt = normalizarDataEntradaBr_(dados.data);
+  const dataIso = dt.iso;
+  const dataBr = dt.br;
+  const carimbo = Utilities.formatDate(new Date(), FUSO_HORARIO, 'dd/MM/yyyy HH:mm:ss');
+
+  const posto = String(dados.posto || '').trim();
+  const isPostoSemVtr = POSTOS_SEM_VTR.indexOf(posto) !== -1;
+  const vtrPlacaLimpa = String(dados.vtrPlaca || '').trim().toUpperCase();
+  const vtrPrefixoLimpo = String(dados.vtrPrefixo || '').trim();
+  const kmRawStr = (dados.kmInicial === null || dados.kmInicial === undefined) ? '' : String(dados.kmInicial).trim();
+  const kmNum = kmRawStr !== '' ? Number(kmRawStr) : NaN;
+  const kmInicialGravar = (isPostoSemVtr && !vtrPlacaLimpa && kmRawStr === '')
+    ? ''
+    : ((!isNaN(kmNum) && kmRawStr !== '') ? kmNum : '');
 
   let idTurno = dados.idTurnoAtualizar;
   let linhaPlantaoAlvo = -1;
@@ -913,72 +1278,58 @@ function salvarUmaEquipeAssuncao_(ss, sheetPlantao, sheetGuarnicao, dados) {
   if (idTurno && sheetPlantao.getLastRow() > 1) {
     const valoresPlantao = sheetPlantao.getDataRange().getValues();
     for (let i = 1; i < valoresPlantao.length; i++) {
-      if (String(valoresPlantao[i][0]) === String(idTurno)) {
+      if (String(obterValorCol_(valoresPlantao[i], hMapPlantao, 'ID_Turno')) === String(idTurno)) {
         linhaPlantaoAlvo = i + 1;
         break;
       }
     }
   }
 
-  if (linhaPlantaoAlvo > -1) {
-    // ATUALIZAÇÃO DA LINHA EXISTENTE NA PLANILHA
-    sheetPlantao.getRange(linhaPlantaoAlvo, 2, 1, 15).setValues([[
-      dataBr,
-      dados.hora,
-      dados.fracao,
-      dados.posto,
-      dados.regime,
-      (dados.vtrPlaca || '').toUpperCase(),
-      dados.vtrPrefixo || '',
-      Number(dados.kmInicial) || 0,
-      dados.materialCarga || 'S/A',
-      dados.obs || '',
-      dados.cmt || '',
-      dados.motorista || '',
-      dados.patrulheiro || '',
-      dados.despachante || '',
-      dados.telefone || ''
-    ]]);
-    sheetPlantao.getRange(linhaPlantaoAlvo, 24).setValue(carimbo + ' (Atualizado)');
+  const camposPlantao = {
+    Data_Servico: dataBr,
+    Hora_Assuncao: dados.hora || '08:00',
+    Fracao: dados.fracao || '',
+    Posto_Equipe: posto,
+    Regime: dados.regime || '24h',
+    VTR_Placa: vtrPlacaLimpa,
+    VTR_Prefixo: vtrPrefixoLimpo,
+    KM_Inicial: kmInicialGravar,
+    Material_Carga: String(dados.materialCarga || '').trim() || 'S/A',
+    Obs_Assuncao: String(dados.obs || '').trim(),
+    CMT_ou_Titular: String(dados.cmt || '').trim(),
+    Motorista: String(dados.motorista || '').trim(),
+    Patrulheiro: String(dados.patrulheiro || '').trim(),
+    Despachante: String(dados.despachante || '').trim(),
+    Telefone_Funcional: String(dados.telefone || '').trim()
+  };
 
-    // Remove registros antigos desta guarnição para reinserir atualizados
+  if (linhaPlantaoAlvo > -1) {
+    camposPlantao.Carimbo_Registro = carimbo + ' (Atualizado)';
+    atualizarCamposNaLinha_(sheetPlantao, linhaPlantaoAlvo, hMapPlantao, camposPlantao);
+
     if (sheetGuarnicao.getLastRow() > 1) {
       const valoresG = sheetGuarnicao.getDataRange().getValues();
       for (let i = valoresG.length - 1; i >= 1; i--) {
-        if (String(valoresG[i][0]) === String(idTurno)) {
+        if (String(obterValorCol_(valoresG[i], hMapGuarnicao, 'ID_Turno')) === String(idTurno)) {
           sheetGuarnicao.deleteRow(i + 1);
         }
       }
     }
   } else {
-    // NOVO REGISTRO
     const dataLimpa = dataIso.replace(/-/g, '');
     const siglaFracao = (dados.fracao || 'SEDE').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    const siglaPosto = (dados.posto || 'EQ').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    const sufixo = Utilities.formatDate(new Date(), 'America/Campo_Grande', 'HHmmss') + '-' + Math.floor(Math.random() * 900 + 100);
-    idTurno = `${dataLimpa}-${siglaFracao}-${siglaPosto}-${sufixo}`;
+    const siglaPosto = (posto || 'EQ').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const sufixo = Utilities.formatDate(new Date(), FUSO_HORARIO, 'HHmmss') + '-' + Math.floor(Math.random() * 900 + 100);
+    idTurno = dataLimpa + '-' + siglaFracao + '-' + siglaPosto + '-' + sufixo;
 
-    sheetPlantao.appendRow([
-      idTurno,
-      dataBr,
-      dados.hora,
-      dados.fracao,
-      dados.posto,
-      dados.regime,
-      (dados.vtrPlaca || '').toUpperCase(),
-      dados.vtrPrefixo || '',
-      Number(dados.kmInicial) || 0,
-      dados.materialCarga || 'S/A',
-      dados.obs || '',
-      dados.cmt || '',
-      dados.motorista || '',
-      dados.patrulheiro || '',
-      dados.despachante || '',
-      dados.telefone || '',
-      '', '', '', '', '', '',
-      'Em andamento',
-      carimbo
-    ]);
+    camposPlantao.ID_Turno = idTurno;
+    camposPlantao.KM_Final = '';
+    camposPlantao.KM_Rodado = '';
+    camposPlantao.Status_Turno = 'Em andamento';
+    camposPlantao.Carimbo_Registro = carimbo;
+
+    const novaLinhaP = construirLinhaPorCabecalho_(hMapPlantao, camposPlantao);
+    sheetPlantao.appendRow(novaLinhaP);
   }
 
   const equipe = [
@@ -988,75 +1339,899 @@ function salvarUmaEquipeAssuncao_(ss, sheetPlantao, sheetGuarnicao, dados) {
     { nome: dados.despachante, funcao: 'Despachante' }
   ];
 
-  const postosSemVtr = ['CFP', 'Auxiliar do CFP', 'Rádio Operador'];
-  const pontuaVtr = postosSemVtr.includes(dados.posto) ? 'Não' : 'Sim';
-
   const linhasGuarnicao = [];
-  equipe.forEach(membro => {
-    if (membro.nome && membro.nome.trim() !== '') {
-      linhasGuarnicao.push([
-        idTurno,
-        dataBr,
-        dados.fracao,
-        (dados.vtrPlaca || '').toUpperCase(),
-        membro.nome.trim(),
-        membro.funcao,
-        pontuaVtr
-      ]);
+  equipe.forEach(function (membro) {
+    if (membro.nome && String(membro.nome).trim() !== '') {
+      const linhaG = construirLinhaPorCabecalho_(hMapGuarnicao, {
+        ID_Turno: idTurno,
+        Data_Servico: dataBr,
+        Fracao: dados.fracao || '',
+        VTR_Placa: vtrPlacaLimpa,
+        Policial: String(membro.nome).trim(),
+        Funcao: membro.funcao,
+        Pontua_Equipe_VTR: calcularPontuaVtr_(posto, vtrPlacaLimpa, membro.funcao),
+        Hora_Inicio: '',
+        Hora_Fim: ''
+      });
+      linhasGuarnicao.push(linhaG);
     }
   });
 
   if (linhasGuarnicao.length > 0) {
     sheetGuarnicao
-      .getRange(sheetGuarnicao.getLastRow() + 1, 1, linhasGuarnicao.length, 7)
+      .getRange(sheetGuarnicao.getLastRow() + 1, 1, linhasGuarnicao.length, hMapGuarnicao.length)
       .setValues(linhasGuarnicao);
   }
 
   return { idTurno: idTurno, dataBr: dataBr, atualizado: (linhaPlantaoAlvo > -1) };
 }
 
-function salvarEncerramento(dados) {
+function valorNumericoPlanilha_(v) {
+  if (v === null || v === undefined || v === '') return '';
+  const n = Number(v);
+  if (isNaN(n) || n <= 0) return '';
+  return n;
+}
+
+function valorViaturasPlanilha_(v) {
+  if (v === null || v === undefined || v === '') return '';
+  const n = parseInt(v, 10);
+  if (isNaN(n) || n <= 0) return '';
+  return n < 10 ? ('0' + n) : String(n);
+}
+
+function valorTextoPlanilha_(v) {
+  const s = (v === null || v === undefined) ? '' : String(v).trim();
+  return s || 'Nada a constar';
+}
+
+function montarMapaLinhaResumo_(r, dataHoraFmt, idResumo) {
+  return {
+    'Data/Hora': dataHoraFmt,
+    'Operações Vigentes': String(r.opVigentes !== undefined && r.opVigentes !== null && r.opVigentes !== '' ? r.opVigentes : '0'),
+    'OPM': String(r.opm || '').trim(),
+    'Viaturas': valorViaturasPlanilha_(r.viaturas),
+    'Efetivo': valorNumericoPlanilha_(r.efetivo),
+    'Ocorrências Atendidas': valorNumericoPlanilha_(r.ocorrencias),
+    'Veículos Abordados': valorNumericoPlanilha_(r.veiculosAbordados),
+    'Pessoas Abordadas': valorNumericoPlanilha_(r.pessoasAbordadas),
+    'MPU Fiscalizadas': valorNumericoPlanilha_(r.mpu),
+    'Rondas Escolares': valorNumericoPlanilha_(r.rondas),
+    'Policiamento Indígena': valorNumericoPlanilha_(r.indigena),
+    'Palestras e Cursos': valorNumericoPlanilha_(r.palestras),
+    'Sinistros de Trânsito': valorNumericoPlanilha_(r.sinistros),
+    'Veículos Removidos': valorNumericoPlanilha_(r.veicRemov),
+    'Blitz Preventiva': valorNumericoPlanilha_(r.blitz),
+    'Bloqueio / Barreira': valorNumericoPlanilha_(r.bloqueio),
+    'AITs': valorNumericoPlanilha_(r.aits),
+    'Veículos Recuperados': valorNumericoPlanilha_(r.veicRecup),
+    'Veículos (Crime)': valorNumericoPlanilha_(r.veicCrime),
+    'Armas de Fogo': valorNumericoPlanilha_(r.armas),
+    'Pessoas à Delegacia': valorNumericoPlanilha_(r.pEncam),
+    'Menores Apreendidos': valorNumericoPlanilha_(r.pMenor),
+    'Presos Flagrante/TCO': valorNumericoPlanilha_(r.pPreso),
+    'Mandados Cumpridos': valorNumericoPlanilha_(r.pMandado),
+    'Drogas Apreendidas': valorTextoPlanilha_(r.drogas),
+    'Outras Apreensões': valorTextoPlanilha_(r.outras),
+    'Quantidade de ROs': valorNumericoPlanilha_(r.qtdRos),
+    'Descrição / Nº dos ROs': valorTextoPlanilha_(r.descRos),
+    'Observações': valorTextoPlanilha_(r.obs),
+    'ID_Resumo': idResumo,
+    'ID_Turno': String(r.idTurno || '').trim(),
+    'Data_Servico': String(r.dataServico || '').trim(),
+    'Posto_Equipe': String(r.postoEquipe || '').trim(),
+    'VTR_Placa': String(r.vtrPlaca || '').trim().toUpperCase(),
+    'Origem_Lancamento': String(r.origemLancamento || 'Com Assunção').trim(),
+    'STATUS_SISTEMA': String(r.statusSistema || '').trim()
+  };
+}
+
+function salvarResumoDiario(dados) {
+  const resumo = (dados && dados.resumo) ? dados.resumo : (dados || {});
+  const encerramento = (dados && dados.encerramento) ? dados.encerramento : {};
+
+  if (String(resumo.origemLancamento || '').trim() === 'Manual ADM') {
+    const auth = validarAdminFirebaseToken_(dados && dados.idToken);
+    if (!auth.autorizado) {
+      return { sucesso: false, naoAutorizado: true, erro: auth.erro };
+    }
+  }
+
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
     const ss = obterPlanilha_();
-    const sheet = ss.getSheetByName(ABA_PLANTAO);
-    if (!sheet) throw new Error('Aba Registro_Plantao não encontrada.');
+    const sheetPlantao = obterOuCriarAba_(ss, ABA_PLANTAO, CABECALHOS_PLANTAO);
+    const hMapPlantao = garantirCabecalhos_(sheetPlantao, CABECALHOS_PLANTAO);
+    const sheetResumo = obterOuCriarAba_(ss, ABA_RESUMO, CABECALHOS_RESUMO);
+    const hMapResumo = garantirCabecalhos_(sheetResumo, CABECALHOS_RESUMO);
 
-    const valores = sheet.getDataRange().getValues();
-    let linhaAlvo = -1;
+    const idTurno = String(encerramento.idTurno || resumo.idTurno || '').trim();
+    const forcarReenvio = Boolean(encerramento.forcarReenvio);
+    const kmFinalRaw = encerramento.kmFinal;
+    const kmFinalNum = (kmFinalRaw !== undefined && kmFinalRaw !== null && String(kmFinalRaw).trim() !== '')
+      ? Number(kmFinalRaw)
+      : NaN;
 
-    for (let i = 1; i < valores.length; i++) {
-      if (String(valores[i][0]) === String(dados.idTurno)) {
-        linhaAlvo = i + 1;
-        break;
+    let linhaPlantaoAlvo = -1;
+    let kmInicialPlantao = NaN;
+    let statusTurnoAtual = '';
+
+    if (idTurno && sheetPlantao.getLastRow() > 1) {
+      const valoresP = sheetPlantao.getDataRange().getValues();
+      for (let i = 1; i < valoresP.length; i++) {
+        if (String(obterValorCol_(valoresP[i], hMapPlantao, 'ID_Turno')).trim() === idTurno) {
+          linhaPlantaoAlvo = i + 1;
+          const kmIniCell = obterValorCol_(valoresP[i], hMapPlantao, 'KM_Inicial');
+          if (kmIniCell !== '' && kmIniCell !== null && kmIniCell !== undefined && !isNaN(Number(kmIniCell))) {
+            kmInicialPlantao = Number(kmIniCell);
+          }
+          statusTurnoAtual = String(obterValorCol_(valoresP[i], hMapPlantao, 'Status_Turno')).trim();
+          break;
+        }
+      }
+
+      if (linhaPlantaoAlvo === -1) {
+        return { sucesso: false, erro: 'Turno informado não foi encontrado na planilha.' };
+      }
+
+      if (statusTurnoAtual === 'Encerrado' && !forcarReenvio) {
+        return {
+          sucesso: false,
+          turnoJaEncerrado: true,
+          erro: 'Este turno já foi encerrado anteriormente. Confirme para atualizar o envio.'
+        };
+      }
+
+      if (!isNaN(kmFinalNum) && kmFinalNum > 0 && !isNaN(kmInicialPlantao) && kmFinalNum < kmInicialPlantao) {
+        return {
+          sucesso: false,
+          erro: 'KM Final (' + kmFinalNum + ') não pode ser menor que o KM Inicial (' + kmInicialPlantao + ').'
+        };
       }
     }
 
-    if (linhaAlvo === -1) {
-      throw new Error('Turno não encontrado na planilha.');
+    // 1. Grava ou atualiza PRIMEIRO em Resumo_Diario_Teste (operação principal)
+    const dataHoraFmt = Utilities.formatDate(new Date(), FUSO_HORARIO, 'dd/MM/yyyy, HH:mm:ss');
+    let linhaResumoExistente = -1;
+    let idResumoExistente = '';
+
+    if (idTurno && forcarReenvio && sheetResumo.getLastRow() > 1) {
+      const valoresR = sheetResumo.getDataRange().getValues();
+      for (let i = 1; i < valoresR.length; i++) {
+        const rIdTurno = String(obterValorCol_(valoresR[i], hMapResumo, 'ID_Turno')).trim();
+        const rStatus = String(obterValorCol_(valoresR[i], hMapResumo, 'STATUS_SISTEMA')).trim().toUpperCase();
+        if (rIdTurno === idTurno && rStatus !== 'FALTANTE_AUDITORIA') {
+          linhaResumoExistente = i + 1;
+          idResumoExistente = String(obterValorCol_(valoresR[i], hMapResumo, 'ID_Resumo')).trim();
+          break;
+        }
+      }
     }
 
-    const kmInicial = Number(valores[linhaAlvo - 1][8]) || 0;
-    const kmFinal = Number(dados.kmFinal) || 0;
-    const kmRodado = kmFinal >= kmInicial ? (kmFinal - kmInicial) : 0;
+    const idResumo = idResumoExistente || Utilities.getUuid();
+    const resumoNorm = Object.assign({}, resumo, {
+      idTurno: idTurno,
+      origemLancamento: resumo.origemLancamento || (idTurno ? 'Com Assunção' : 'Sem Assunção')
+    });
+    const mapaResumo = montarMapaLinhaResumo_(resumoNorm, dataHoraFmt, idResumo);
+    const linhaArray = construirLinhaPorCabecalho_(hMapResumo, mapaResumo);
 
-    sheet.getRange(linhaAlvo, 17, 1, 7).setValues([[
-      kmFinal,
-      kmRodado,
-      Number(dados.abordagensPessoas) || 0,
-      Number(dados.abordagensVeiculos) || 0,
-      Number(dados.autosInfracao) || 0,
-      Number(dados.remocoesVeiculos) || 0,
-      'Encerrado'
-    ]]);
+    const colViaturasIdx = resolverIndiceColuna_(hMapResumo, 'Viaturas');
+    const colDataHoraIdx = resolverIndiceColuna_(hMapResumo, 'Data/Hora');
+    const colDataServIdx = resolverIndiceColuna_(hMapResumo, 'Data_Servico');
+
+    if (linhaResumoExistente > -1) {
+      if (colViaturasIdx >= 0) sheetResumo.getRange(linhaResumoExistente, colViaturasIdx + 1).setNumberFormat('@');
+      if (colDataHoraIdx >= 0) sheetResumo.getRange(linhaResumoExistente, colDataHoraIdx + 1).setNumberFormat('@');
+      if (colDataServIdx >= 0) sheetResumo.getRange(linhaResumoExistente, colDataServIdx + 1).setNumberFormat('@');
+      sheetResumo.getRange(linhaResumoExistente, 1, 1, hMapResumo.length).setValues([linhaArray]);
+    } else {
+      const novaLinhaNum = sheetResumo.getLastRow() + 1;
+      if (colViaturasIdx >= 0) sheetResumo.getRange(novaLinhaNum, colViaturasIdx + 1).setNumberFormat('@');
+      if (colDataHoraIdx >= 0) sheetResumo.getRange(novaLinhaNum, colDataHoraIdx + 1).setNumberFormat('@');
+      if (colDataServIdx >= 0) sheetResumo.getRange(novaLinhaNum, colDataServIdx + 1).setNumberFormat('@');
+      sheetResumo.getRange(novaLinhaNum, 1, 1, hMapResumo.length).setValues([linhaArray]);
+    }
+
+    // 2. Somente após gravar o resumo, atualiza KM e Status_Turno em Registro_Plantao_Teste
+    let kmRodado = '';
+    if (linhaPlantaoAlvo > -1) {
+      let kmFinalGravar = '';
+      if (!isNaN(kmFinalNum) && kmFinalNum > 0) {
+        kmFinalGravar = kmFinalNum;
+        kmRodado = !isNaN(kmInicialPlantao) ? Math.max(0, kmFinalNum - kmInicialPlantao) : '';
+      }
+      atualizarCamposNaLinha_(sheetPlantao, linhaPlantaoAlvo, hMapPlantao, {
+        KM_Final: kmFinalGravar,
+        KM_Rodado: kmRodado,
+        Status_Turno: 'Encerrado'
+      });
+    }
 
     SpreadsheetApp.flush();
-
-    return { sucesso: true, kmRodado: kmRodado };
+    return {
+      sucesso: true,
+      modoTeste: MODO_TESTE,
+      idResumo: idResumo,
+      idTurno: idTurno || '',
+      kmRodado: kmRodado
+    };
   } finally {
     lock.releaseLock();
   }
+}
+
+// ================= FUNÇÕES ADMINISTRATIVAS (/adm) =================
+
+function normalizarOPM_(opmStr) {
+  if (!opmStr) return '';
+  const s = String(opmStr).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  if (s.includes('sede') || s === 'mn' || s.includes('mundo novo')) return 'Sede';
+  if (s.includes('iguatemi') || s.includes('2 pel') || s.includes('2° pel') || s === 'ig') return '2° PEL Iguatemi';
+  if (s.includes('japora') || s.includes('3 pel') || s.includes('3° pel') || s === 'jp') return '3° PEL Japorã';
+  if (s.includes('eldorado') || s.includes('4 pel') || s.includes('4° pel') || s === 'eld') return '4° PEL Eldorado';
+  if (s.includes('morumbi')) return 'Morumbi';
+  return String(opmStr).trim();
+}
+
+function extrairDataBrTexto_(valor) {
+  if (!valor) return '';
+  if (valor instanceof Date && !isNaN(valor.getTime())) {
+    return Utilities.formatDate(valor, FUSO_HORARIO, 'dd/MM/yyyy');
+  }
+  const str = String(valor).trim();
+  const match = str.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (match) {
+    const dia = ('0' + match[1]).slice(-2);
+    const mes = ('0' + match[2]).slice(-2);
+    const ano = match[3].length === 2 ? ('20' + match[3]) : match[3];
+    return dia + '/' + mes + '/' + ano;
+  }
+  const iso = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    return iso[3] + '/' + iso[2] + '/' + iso[1];
+  }
+  return str.split(' ')[0].split(',')[0];
+}
+
+function extrairAssinaturaConteudo_(row, hMap) {
+  const colsConteudo = [
+    'Operações Vigentes', 'Viaturas', 'Efetivo',
+    'Ocorrências Atendidas', 'Veículos Abordados', 'Pessoas Abordadas',
+    'MPU Fiscalizadas', 'Rondas Escolares', 'Policiamento Indígena', 'Palestras e Cursos',
+    'Sinistros de Trânsito', 'Veículos Removidos', 'Blitz Preventiva',
+    'Bloqueio / Barreira', 'AITs', 'Veículos Recuperados', 'Veículos (Crime)',
+    'Armas de Fogo', 'Pessoas à Delegacia', 'Menores Apreendidos',
+    'Presos Flagrante/TCO', 'Mandados Cumpridos', 'Drogas Apreendidas',
+    'Outras Apreensões', 'Quantidade de ROs', 'Descrição / Nº dos ROs', 'Observações'
+  ];
+  const campos = [];
+  colsConteudo.forEach(function (colNome) {
+    let v = obterValorCol_(row, hMap, colNome);
+    if (v instanceof Date && !isNaN(v.getTime())) {
+      v = Utilities.formatDate(v, FUSO_HORARIO, 'yyyy-MM-dd HH:mm:ss');
+    } else if (v !== null && v !== undefined) {
+      v = String(v).trim().toLowerCase();
+    } else {
+      v = '';
+    }
+    campos.push(v);
+  });
+  return campos.join('|#|');
+}
+
+function construirChaveAuditoria_(row, hMap) {
+  const idTurno = String(obterValorCol_(row, hMap, 'ID_Turno') || '').trim();
+  const dataServ = extrairDataBrTexto_(obterValorCol_(row, hMap, 'Data_Servico'));
+  const dataHora = extrairDataBrTexto_(obterValorCol_(row, hMap, 'Data/Hora'));
+  const dataKey = dataServ || dataHora;
+  const opmRaw = String(obterValorCol_(row, hMap, 'OPM') || '').trim();
+  const opmNorm = normalizarOPM_(opmRaw);
+  const posto = String(obterValorCol_(row, hMap, 'Posto_Equipe') || '').trim().toUpperCase();
+
+  if (idTurno) {
+    return { chave: 'TURNO__' + idTurno, data: dataKey, opm: opmNorm, opmRaw: opmRaw, posto: posto, idTurno: idTurno };
+  }
+  return {
+    chave: dataKey + '__' + opmNorm + '__' + posto,
+    data: dataKey,
+    opm: opmNorm,
+    opmRaw: opmRaw,
+    posto: posto,
+    idTurno: ''
+  };
+}
+
+function analisarResumosSheet_(sheetResumo, dataFiltroBr) {
+  if (!sheetResumo || sheetResumo.getLastRow() < 2) {
+    return { resumos: [], hMap: mapearCabecalhos_(CABECALHOS_RESUMO), identicosIds: [], divergentesIds: {}, faltantes: [] };
+  }
+  const hMap = garantirCabecalhos_(sheetResumo, CABECALHOS_RESUMO);
+  const dados = sheetResumo.getDataRange().getValues();
+  const lista = [];
+  const grupos = {};
+
+  for (let i = 1; i < dados.length; i++) {
+    const row = dados[i];
+    const obj = {};
+    CABECALHOS_RESUMO.forEach(function (col) {
+      const val = obterValorCol_(row, hMap, col);
+      obj[col] = (val instanceof Date && !isNaN(val.getTime()))
+        ? Utilities.formatDate(val, FUSO_HORARIO, col === 'Data_Servico' ? 'dd/MM/yyyy' : 'dd/MM/yyyy, HH:mm:ss')
+        : val;
+    });
+    obj._linhaPlanilha = i + 1;
+
+    const statusSist = String(obj['STATUS_SISTEMA'] || '').trim().toUpperCase();
+    const infoChave = construirChaveAuditoria_(row, hMap);
+    obj._dataAuditoria = infoChave.data;
+    obj._opmNormalizada = infoChave.opm;
+
+    if (dataFiltroBr && infoChave.data !== dataFiltroBr) continue;
+    lista.push(obj);
+
+    if (statusSist === 'FALTANTE_AUDITORIA') continue;
+    if (!grupos[infoChave.chave]) {
+      grupos[infoChave.chave] = { itens: [] };
+    }
+    grupos[infoChave.chave].itens.push({
+      idResumo: String(obj['ID_Resumo'] || '').trim(),
+      linha: i + 1,
+      signature: extrairAssinaturaConteudo_(row, hMap)
+    });
+  }
+
+  const identicosIds = [];
+  const divergentesMap = {};
+
+  Object.keys(grupos).forEach(function (k) {
+    const itens = grupos[k].itens;
+    if (itens.length <= 1) return;
+    const porSig = {};
+    itens.forEach(function (it) {
+      if (!porSig[it.signature]) porSig[it.signature] = [];
+      porSig[it.signature].push(it);
+    });
+    const sigs = Object.keys(porSig);
+    if (sigs.length === 1) {
+      porSig[sigs[0]].slice(1).forEach(function (dup) {
+        if (dup.idResumo) identicosIds.push(dup.idResumo);
+      });
+    } else {
+      itens.forEach(function (it) {
+        if (it.idResumo) divergentesMap[it.idResumo] = true;
+      });
+    }
+  });
+
+  return {
+    resumos: lista,
+    hMap: hMap,
+    identicosIds: identicosIds,
+    divergentesMap: divergentesMap
+  };
+}
+
+function getAdminDados_(body) {
+  const ss = obterPlanilha_();
+  const dataFiltro = body && body.dataFiltro ? extrairDataBrTexto_(body.dataFiltro) : '';
+  const sheetResumo = obterOuCriarAba_(ss, ABA_RESUMO, CABECALHOS_RESUMO);
+  const sheetPlantao = obterOuCriarAba_(ss, ABA_PLANTAO, CABECALHOS_PLANTAO);
+  const sheetGuarnicao = obterOuCriarAba_(ss, ABA_GUARNICAO, CABECALHOS_GUARNICAO);
+
+  const analise = analisarResumosSheet_(sheetResumo, dataFiltro);
+  const efetivo = listarEfetivo_(ss);
+  const operacoesLista = obterOperacoesVigentes_(ss);
+
+  const plantoes = [];
+  if (sheetPlantao.getLastRow() > 1) {
+    const dadosP = sheetPlantao.getDataRange().getValues();
+    const hMapP = garantirCabecalhos_(sheetPlantao, CABECALHOS_PLANTAO);
+    for (let i = 1; i < dadosP.length; i++) {
+      const dataBr = formatarDataCelula_(obterValorCol_(dadosP[i], hMapP, 'Data_Servico'));
+      if (dataFiltro && dataBr !== dataFiltro) continue;
+      const objP = {};
+      CABECALHOS_PLANTAO.forEach(function (col) {
+        const val = obterValorCol_(dadosP[i], hMapP, col);
+        objP[col] = (val instanceof Date && !isNaN(val.getTime()))
+          ? Utilities.formatDate(val, FUSO_HORARIO, col === 'Data_Servico' ? 'dd/MM/yyyy' : 'dd/MM/yyyy HH:mm:ss')
+          : val;
+      });
+      plantoes.push(objP);
+    }
+  }
+
+  const guarnicoes = [];
+  if (sheetGuarnicao.getLastRow() > 1) {
+    const dadosG = sheetGuarnicao.getDataRange().getValues();
+    const hMapG = garantirCabecalhos_(sheetGuarnicao, CABECALHOS_GUARNICAO);
+    for (let i = 1; i < dadosG.length; i++) {
+      const dataBrG = formatarDataCelula_(obterValorCol_(dadosG[i], hMapG, 'Data_Servico'));
+      if (dataFiltro && dataBrG !== dataFiltro) continue;
+      const objG = {};
+      CABECALHOS_GUARNICAO.forEach(function (col) {
+        const val = obterValorCol_(dadosG[i], hMapG, col);
+        objG[col] = (val instanceof Date && !isNaN(val.getTime()))
+          ? Utilities.formatDate(val, FUSO_HORARIO, 'dd/MM/yyyy')
+          : val;
+      });
+      guarnicoes.push(objG);
+    }
+  }
+
+  return {
+    sucesso: true,
+    modoTeste: MODO_TESTE,
+    dataFiltro: dataFiltro,
+    resumos: analise.resumos,
+    identicosIds: analise.identicosIds,
+    divergentesIds: Object.keys(analise.divergentesMap),
+    plantoes: plantoes,
+    guarnicoes: guarnicoes,
+    efetivo: (efetivo && efetivo.length >= 10) ? efetivo : EFETIVO_OFICIAL_PADRAO,
+    operacoesLista: operacoesLista
+  };
+}
+
+function verificarEDeduplicarAdm_(body) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = obterPlanilha_();
+    const sheetResumo = obterOuCriarAba_(ss, ABA_RESUMO, CABECALHOS_RESUMO);
+    const dataFiltro = body && body.dataFiltro ? extrairDataBrTexto_(body.dataFiltro) : '';
+    const analise = analisarResumosSheet_(sheetResumo, dataFiltro);
+    const idsExcluir = {};
+    analise.identicosIds.forEach(function (id) { idsExcluir[id] = true; });
+
+    let removidas = 0;
+    if (analise.identicosIds.length > 0 && sheetResumo.getLastRow() > 1) {
+      const dados = sheetResumo.getDataRange().getValues();
+      const hMap = garantirCabecalhos_(sheetResumo, CABECALHOS_RESUMO);
+      for (let i = dados.length - 1; i >= 1; i--) {
+        const idR = String(obterValorCol_(dados[i], hMap, 'ID_Resumo') || '').trim();
+        if (idR && idsExcluir[idR]) {
+          sheetResumo.deleteRow(i + 1);
+          removidas++;
+        }
+      }
+      SpreadsheetApp.flush();
+    }
+
+    const atualizado = getAdminDados_({ dataFiltro: dataFiltro });
+    atualizado.removidas = removidas;
+    return atualizado;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function localizarLinhaResumoPorUuid_(sheetResumo, hMap, idResumo) {
+  if (!idResumo || sheetResumo.getLastRow() < 2) return -1;
+  const dados = sheetResumo.getDataRange().getValues();
+  for (let i = 1; i < dados.length; i++) {
+    if (String(obterValorCol_(dados[i], hMap, 'ID_Resumo')).trim() === String(idResumo).trim()) {
+      return i + 1;
+    }
+  }
+  return -1;
+}
+
+function editarResumo_(body) {
+  const idResumo = String((body && body.idResumo) || '').trim();
+  const campos = (body && body.campos && typeof body.campos === 'object') ? body.campos : null;
+  if (!idResumo || !campos) {
+    return { sucesso: false, erro: 'Informe idResumo e campos válidos para edição.' };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = obterPlanilha_();
+    const sheetResumo = ss.getSheetByName(ABA_RESUMO);
+    if (!sheetResumo) return { sucesso: false, erro: 'Aba de resumo não encontrada.' };
+    const hMap = garantirCabecalhos_(sheetResumo, CABECALHOS_RESUMO);
+    const rowNum = localizarLinhaResumoPorUuid_(sheetResumo, hMap, idResumo);
+    if (rowNum === -1) return { sucesso: false, erro: 'Registro com ID_Resumo informado não encontrado.' };
+
+    const bloqueados = {
+      'ID_Resumo': true, 'ID_Turno': true, 'Data/Hora': true,
+      'Origem_Lancamento': true, 'STATUS_SISTEMA': true
+    };
+    const filtrados = {};
+    Object.keys(campos).forEach(function (k) {
+      if (!bloqueados[k]) filtrados[k] = campos[k];
+    });
+    atualizarCamposNaLinha_(sheetResumo, rowNum, hMap, filtrados);
+    SpreadsheetApp.flush();
+    return { sucesso: true, idResumo: idResumo };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function excluirResumo_(body) {
+  const idResumo = String((body && body.idResumo) || '').trim();
+  if (!idResumo) {
+    return { sucesso: false, erro: 'Informe idResumo para exclusão.' };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = obterPlanilha_();
+    const sheetResumo = ss.getSheetByName(ABA_RESUMO);
+    if (!sheetResumo) return { sucesso: false, erro: 'Aba de resumo não encontrada.' };
+    const hMap = garantirCabecalhos_(sheetResumo, CABECALHOS_RESUMO);
+    const rowNum = localizarLinhaResumoPorUuid_(sheetResumo, hMap, idResumo);
+    if (rowNum === -1) return { sucesso: false, erro: 'Registro com ID_Resumo informado não encontrado.' };
+    sheetResumo.deleteRow(rowNum);
+    SpreadsheetApp.flush();
+    return { sucesso: true, idResumo: idResumo };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function salvarEscalaRapidaAdm_(body) {
+  const modo = String((body && body.modo) || 'criar').trim();
+  const eq = (body && body.equipe) ? body.equipe : {};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = obterPlanilha_();
+    const sheetPlantao = obterOuCriarAba_(ss, ABA_PLANTAO, CABECALHOS_PLANTAO);
+    const hMapPlantao = garantirCabecalhos_(sheetPlantao, CABECALHOS_PLANTAO);
+    const sheetGuarnicao = obterOuCriarAba_(ss, ABA_GUARNICAO, CABECALHOS_GUARNICAO);
+    const hMapGuarnicao = garantirCabecalhos_(sheetGuarnicao, CABECALHOS_GUARNICAO);
+
+    const payloadEq = Object.assign({}, eq, {
+      idTurnoAtualizar: (modo === 'editar') ? (body.idTurno || eq.idTurnoAtualizar || null) : null
+    });
+    const res = salvarUmaEquipeAssuncao_(sheetPlantao, hMapPlantao, sheetGuarnicao, hMapGuarnicao, payloadEq);
+    SpreadsheetApp.flush();
+    return { sucesso: true, idTurno: res.idTurno, atualizado: res.atualizado };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function remanejarPolicial_(body) {
+  const p = (body && body.payload) ? body.payload : (body || {});
+  const policial = String(p.policial || '').trim();
+  const idTurnoOrigem = String(p.idTurnoOrigem || '').trim();
+  const horarioCorte = String(p.horarioCorte || '').trim();
+  const novaFuncao = String(p.novaFuncao || 'Patrulheiro').trim();
+
+  if (!policial || !idTurnoOrigem || !horarioCorte) {
+    return { sucesso: false, erro: 'Informe policial, turno de origem e horário do corte.' };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = obterPlanilha_();
+    const sheetPlantao = obterOuCriarAba_(ss, ABA_PLANTAO, CABECALHOS_PLANTAO);
+    const hMapP = garantirCabecalhos_(sheetPlantao, CABECALHOS_PLANTAO);
+    const sheetGuarnicao = obterOuCriarAba_(ss, ABA_GUARNICAO, CABECALHOS_GUARNICAO);
+    const hMapG = garantirCabecalhos_(sheetGuarnicao, CABECALHOS_GUARNICAO);
+
+    // 1. Define Hora_Fim na guarnição de origem
+    if (sheetGuarnicao.getLastRow() > 1) {
+      const dadosG = sheetGuarnicao.getDataRange().getValues();
+      for (let i = 1; i < dadosG.length; i++) {
+        const gId = String(obterValorCol_(dadosG[i], hMapG, 'ID_Turno')).trim();
+        const gPol = String(obterValorCol_(dadosG[i], hMapG, 'Policial')).trim();
+        const gFim = String(obterValorCol_(dadosG[i], hMapG, 'Hora_Fim')).trim();
+        if (gId === idTurnoOrigem && gPol.toLowerCase() === policial.toLowerCase() && !gFim) {
+          atualizarCamposNaLinha_(sheetGuarnicao, i + 1, hMapG, { Hora_Fim: horarioCorte });
+          break;
+        }
+      }
+    }
+
+    // 2. Determina turno de destino (existente ou novo)
+    let idTurnoDestino = String(p.idTurnoDestino || '').trim();
+    let dataDestino = '';
+    let fracaoDestino = '';
+    let postoDestino = '';
+    let placaDestino = '';
+
+    if (p.criarNovoTurnoDestino && p.novaEquipe) {
+      const nova = p.novaEquipe;
+      const criado = salvarUmaEquipeAssuncao_(sheetPlantao, hMapP, sheetGuarnicao, hMapG, {
+        data: nova.data,
+        hora: horarioCorte,
+        fracao: nova.fracao,
+        posto: nova.posto,
+        regime: nova.regime || 'Extra',
+        vtrPlaca: nova.vtrPlaca || '',
+        vtrPrefixo: nova.vtrPrefixo || '',
+        kmInicial: nova.kmInicial || '',
+        materialCarga: nova.materialCarga || 'S/A',
+        obs: nova.obs || ('Criado por remanejamento ADM às ' + horarioCorte),
+        cmt: novaFuncao === 'Comandante' ? policial : (nova.cmt || ''),
+        motorista: novaFuncao === 'Motorista' ? policial : (nova.motorista || ''),
+        patrulheiro: novaFuncao === 'Patrulheiro' ? policial : (nova.patrulheiro || ''),
+        despachante: novaFuncao === 'Despachante' ? policial : (nova.despachante || ''),
+        telefone: nova.telefone || ''
+      });
+      idTurnoDestino = criado.idTurno;
+      // Atualiza Hora_Inicio do policial recém-inserido
+      const dadosG2 = sheetGuarnicao.getDataRange().getValues();
+      for (let i = dadosG2.length - 1; i >= 1; i--) {
+        if (
+          String(obterValorCol_(dadosG2[i], hMapG, 'ID_Turno')).trim() === idTurnoDestino &&
+          String(obterValorCol_(dadosG2[i], hMapG, 'Policial')).trim().toLowerCase() === policial.toLowerCase()
+        ) {
+          atualizarCamposNaLinha_(sheetGuarnicao, i + 1, hMapG, { Hora_Inicio: horarioCorte });
+          break;
+        }
+      }
+    } else if (idTurnoDestino) {
+      const dadosP = sheetPlantao.getDataRange().getValues();
+      for (let i = 1; i < dadosP.length; i++) {
+        if (String(obterValorCol_(dadosP[i], hMapP, 'ID_Turno')).trim() === idTurnoDestino) {
+          dataDestino = formatarDataCelula_(obterValorCol_(dadosP[i], hMapP, 'Data_Servico'));
+          fracaoDestino = String(obterValorCol_(dadosP[i], hMapP, 'Fracao') || '').trim();
+          postoDestino = String(obterValorCol_(dadosP[i], hMapP, 'Posto_Equipe') || '').trim();
+          placaDestino = String(obterValorCol_(dadosP[i], hMapP, 'VTR_Placa') || '').trim().toUpperCase();
+          break;
+        }
+      }
+      if (!dataDestino) {
+        return { sucesso: false, erro: 'Turno de destino não encontrado.' };
+      }
+      const novaLinhaG = construirLinhaPorCabecalho_(hMapG, {
+        ID_Turno: idTurnoDestino,
+        Data_Servico: dataDestino,
+        Fracao: fracaoDestino,
+        VTR_Placa: placaDestino,
+        Policial: policial,
+        Funcao: novaFuncao,
+        Pontua_Equipe_VTR: calcularPontuaVtr_(postoDestino, placaDestino, novaFuncao),
+        Hora_Inicio: horarioCorte,
+        Hora_Fim: ''
+      });
+      sheetGuarnicao.appendRow(novaLinhaG);
+    }
+
+    SpreadsheetApp.flush();
+    return { sucesso: true, idTurnoDestino: idTurnoDestino };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function salvarOperacoes_(body) {
+  const ops = (body && Array.isArray(body.operacoes)) ? body.operacoes : [];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = obterPlanilha_();
+    const sheet = obterOuCriarAbaOperacoes_(ss);
+    if (sheet.getLastRow() > 1) {
+      sheet.getRange(2, 1, sheet.getLastRow() - 1, Math.max(4, sheet.getLastColumn())).clearContent();
+    }
+    const linhas = [];
+    ops.forEach(function (op) {
+      const nome = String(op && op.nome ? op.nome : '').trim();
+      if (!nome) return;
+      linhas.push([
+        nome,
+        formatarDataIsoCelula_(op.dataInicio),
+        formatarDataIsoCelula_(op.dataFim),
+        Boolean(op.ativa)
+      ]);
+    });
+    if (linhas.length > 0) {
+      sheet.getRange(2, 2, linhas.length, 2).setNumberFormat('@');
+      sheet.getRange(2, 1, linhas.length, 4).setValues(linhas);
+    }
+    SpreadsheetApp.flush();
+    return { sucesso: true, operacoesLista: obterOperacoesVigentes_(ss) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ================= MACRO VERIFICAR SELEÇÃO (PLANILHA) =================
+
+function processarLancamentosSelecionados() {
+  const ui = SpreadsheetApp.getUi();
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const range = sheet.getActiveRange();
+
+  if (!range) {
+    ui.alert('Aviso', 'Selecione o intervalo de linhas que deseja verificar.', ui.ButtonSet.OK);
+    return;
+  }
+
+  const startRow = Math.max(2, range.getRow());
+  const endRow = range.getLastRow();
+  if (startRow > endRow) {
+    ui.alert('Aviso', 'Seleção inválida ou apenas o cabeçalho foi selecionado.', ui.ButtonSet.OK);
+    return;
+  }
+
+  const hMap = mapearCabecalhos_(sheet);
+  const colDataHoraIdx = resolverIndiceColuna_(hMap, 'Data/Hora');
+  const colDataServIdx = resolverIndiceColuna_(hMap, 'Data_Servico');
+  const colOpmIdx = resolverIndiceColuna_(hMap, 'OPM');
+  const colStatusSistIdx = resolverIndiceColuna_(hMap, 'STATUS_SISTEMA');
+  const colOrigemIdx = resolverIndiceColuna_(hMap, 'Origem_Lancamento');
+
+  if (colOpmIdx < 0 || (colDataHoraIdx < 0 && colDataServIdx < 0)) {
+    ui.alert('Aviso', 'A aba ativa não possui cabeçalhos compatíveis com Resumo Diário.', ui.ButtonSet.OK);
+    return;
+  }
+
+  const numRows = endRow - startRow + 1;
+  const numCols = Math.max(sheet.getLastColumn(), CABECALHOS_RESUMO.length);
+  const dados = sheet.getRange(startRow, 1, numRows, numCols).getValues();
+
+  const grupos = {};
+  for (let i = 0; i < numRows; i++) {
+    const row = dados[i];
+    const statusSist = colStatusSistIdx >= 0 ? String(row[colStatusSistIdx] || '').trim().toUpperCase() : '';
+    if (statusSist === 'FALTANTE_AUDITORIA') continue;
+
+    const infoChave = construirChaveAuditoria_(row, hMap);
+    if (!infoChave.data || !infoChave.opm) continue;
+
+    if (!grupos[infoChave.chave]) {
+      grupos[infoChave.chave] = { data: infoChave.data, opm: infoChave.opm, posto: infoChave.posto, itens: [] };
+    }
+    grupos[infoChave.chave].itens.push({
+      linhaReal: startRow + i,
+      signature: extrairAssinaturaConteudo_(row, hMap)
+    });
+  }
+
+  const linhasParaExcluir = [];
+  const linhasLaranja = [];
+  const divergenciasRelatorio = [];
+
+  Object.keys(grupos).forEach(function (chave) {
+    const grupo = grupos[chave];
+    if (grupo.itens.length <= 1) return;
+
+    const porAssinatura = {};
+    grupo.itens.forEach(function (it) {
+      if (!porAssinatura[it.signature]) porAssinatura[it.signature] = [];
+      porAssinatura[it.signature].push(it);
+    });
+    const assinaturas = Object.keys(porAssinatura);
+
+    if (assinaturas.length === 1) {
+      // Cópias 100% idênticas: mantém a primeira e exclui as excedentes
+      porAssinatura[assinaturas[0]].slice(1).forEach(function (dup) {
+        linhasParaExcluir.push({
+          linha: dup.linhaReal,
+          data: grupo.data,
+          opm: grupo.opm,
+          motivo: 'Cópia 100% idêntica'
+        });
+      });
+    } else {
+      // Divergência detectada: mantém TODAS as versões em laranja para decisão do gestor
+      grupo.itens.forEach(function (m) {
+        linhasLaranja.push({ linha: m.linhaReal, data: grupo.data, opm: grupo.opm });
+      });
+      divergenciasRelatorio.push({
+        data: grupo.data,
+        opm: grupo.opm + (grupo.posto ? (' - ' + grupo.posto) : ''),
+        qtd: grupo.itens.length
+      });
+    }
+  });
+
+  linhasLaranja.forEach(function (item) {
+    const rangeLinha = sheet.getRange(item.linha, 1, 1, numCols);
+    rangeLinha.setBackground(VERIF_CONFIG.COR_DIVERGENTE);
+    rangeLinha.setFontColor(VERIF_CONFIG.COR_TEXTO_PRETO);
+  });
+
+  linhasParaExcluir.sort(function (a, b) { return b.linha - a.linha; });
+  linhasParaExcluir.forEach(function (item) {
+    sheet.deleteRow(item.linha);
+  });
+
+  // Inserir OPMs faltantes em vermelho marcadas com STATUS_SISTEMA = FALTANTE_AUDITORIA
+  const novoEndRow = endRow - linhasParaExcluir.length;
+  const novoNumRows = novoEndRow - startRow + 1;
+  const inseridasInfo = [];
+
+  if (novoNumRows > 0) {
+    const novosDados = sheet.getRange(startRow, 1, novoNumRows, numCols).getValues();
+    const gruposPorData = {};
+
+    for (let i = 0; i < novoNumRows; i++) {
+      const linhaReal = startRow + i;
+      const row = novosDados[i];
+      const info = construirChaveAuditoria_(row, hMap);
+      if (!info.data) continue;
+
+      if (!gruposPorData[info.data]) {
+        gruposPorData[info.data] = { dataStr: info.data, opms: {}, linhas: [] };
+      }
+      if (info.opm) {
+        const opmBase = info.opm === 'Morumbi' ? '4° PEL Eldorado' : info.opm;
+        gruposPorData[info.data].opms[opmBase] = true;
+      }
+      gruposPorData[info.data].linhas.push(linhaReal);
+    }
+
+    const datasOrdenadas = Object.keys(gruposPorData).sort(function (a, b) {
+      return Math.max.apply(null, gruposPorData[b].linhas) - Math.max.apply(null, gruposPorData[a].linhas);
+    });
+
+    datasOrdenadas.forEach(function (dataKey) {
+      const grupo = gruposPorData[dataKey];
+      const opmsFaltantes = VERIF_CONFIG.OPMS_PADRAO.filter(function (padrao) {
+        return !grupo.opms[padrao];
+      });
+
+      if (opmsFaltantes.length > 0 && Object.keys(grupo.opms).length >= 1) {
+        let linhaInsercao = Math.max.apply(null, grupo.linhas);
+        opmsFaltantes.forEach(function (opmFaltante) {
+          sheet.insertRowAfter(linhaInsercao);
+          linhaInsercao++;
+
+          if (colDataHoraIdx >= 0) {
+            sheet.getRange(linhaInsercao, colDataHoraIdx + 1).setNumberFormat('@').setValue(grupo.dataStr);
+          }
+          if (colDataServIdx >= 0) {
+            sheet.getRange(linhaInsercao, colDataServIdx + 1).setNumberFormat('@').setValue(grupo.dataStr);
+          }
+          if (colOpmIdx >= 0) {
+            sheet.getRange(linhaInsercao, colOpmIdx + 1).setValue(opmFaltante);
+          }
+          if (colOrigemIdx >= 0) {
+            sheet.getRange(linhaInsercao, colOrigemIdx + 1).setValue('Faltante (Verificar Seleção)');
+          }
+          if (colStatusSistIdx >= 0) {
+            sheet.getRange(linhaInsercao, colStatusSistIdx + 1).setValue('FALTANTE_AUDITORIA');
+          }
+
+          const rangeLinha = sheet.getRange(linhaInsercao, 1, 1, numCols);
+          rangeLinha.setBackground(VERIF_CONFIG.COR_FALTANTE);
+          rangeLinha.setFontColor(VERIF_CONFIG.COR_TEXTO_BRANCO);
+          inseridasInfo.push({ data: grupo.dataStr, opm: opmFaltante });
+        });
+      }
+    });
+  }
+
+  let relatorio = '';
+  if (linhasParaExcluir.length === 0 && divergenciasRelatorio.length === 0 && inseridasInfo.length === 0) {
+    relatorio = 'Nenhuma alteração necessária.\n\nTodos os lançamentos selecionados estão regulares, sem divergências e com as 4 OPMs presentes.';
+  } else {
+    relatorio = '📋 RELATÓRIO DE PROCESSAMENTO\n\n';
+    if (divergenciasRelatorio.length > 0) {
+      relatorio += '🟠 DIVERGÊNCIAS PINTADAS DE LARANJA (' + divergenciasRelatorio.length + ' caso(s)):\n';
+      divergenciasRelatorio.forEach(function (d) {
+        relatorio += ' • ' + d.data + ' — ' + d.opm + ': ' + d.qtd + ' versões mantidas em laranja\n';
+      });
+      relatorio += '\n';
+    }
+    if (linhasParaExcluir.length > 0) {
+      relatorio += '🗑️ CÓPIAS 100% IDÊNTICAS EXCLUÍDAS (' + linhasParaExcluir.length + '):\n';
+      linhasParaExcluir.forEach(function (dup) {
+        relatorio += ' • Linha original ' + dup.linha + ': ' + dup.opm + ' (' + dup.data + ')\n';
+      });
+      relatorio += '\n';
+    }
+    if (inseridasInfo.length > 0) {
+      relatorio += '🔴 OPMs FALTANTES INSERIDAS EM VERMELHO (' + inseridasInfo.length + '):\n';
+      inseridasInfo.forEach(function (ins) {
+        relatorio += ' • ' + ins.data + ' — Criada linha para: ' + ins.opm + '\n';
+      });
+    }
+  }
+
+  ui.alert('Resumo das Alterações', relatorio, ui.ButtonSet.OK);
 }
 
 function obterOuCriarAba_(ss, nome, cabecalhos) {
@@ -1069,8 +2244,8 @@ function obterOuCriarAba_(ss, nome, cabecalhos) {
 }
 
 function formatarDataCelula_(valor) {
-  if (valor instanceof Date) {
-    return Utilities.formatDate(valor, 'America/Campo_Grande', 'dd/MM/yyyy');
+  if (valor instanceof Date && !isNaN(valor.getTime())) {
+    return Utilities.formatDate(valor, FUSO_HORARIO, 'dd/MM/yyyy');
   }
   return String(valor || '');
 }
