@@ -12,7 +12,7 @@ const POSTOS_SEM_VTR = ['CFP', 'Auxiliar do CFP', 'Rádio Operador'];
 const CABECALHOS_PLANTAO = [
   'ID_Turno', 'Data_Servico', 'Hora_Assuncao', 'Fracao', 'Posto_Equipe', 'Regime',
   'VTR_Placa', 'VTR_Prefixo', 'KM_Inicial', 'Material_Carga', 'Obs_Assuncao',
-  'CMT_ou_Titular', 'Motorista', 'Patrulheiro', 'Despachante', 'Telefone_Funcional',
+  'CMT_ou_Titular', 'Motorista', 'Patrulheiro', 'Patrulheiro_2', 'Despachante', 'Telefone_Funcional',
   'KM_Final', 'KM_Rodado', 'Status_Turno', 'Carimbo_Registro'
 ];
 
@@ -664,12 +664,50 @@ function configurarFirebaseWebApiKey(apiKey) {
 }
 
 /**
+ * Obtém FIREBASE_WEB_API_KEY de ScriptProperties ou faz auto-bootstrap a partir de zerog.com.br/__/firebase/init.json (fail-closed).
+ */
+function obterFirebaseWebApiKey_() {
+  const props = PropertiesService.getScriptProperties();
+  const apiKey = String(props.getProperty('FIREBASE_WEB_API_KEY') || '').trim();
+  if (apiKey) return { apiKey: apiKey, erro: '' };
+
+  const urls = ['https://zerog.com.br/__/firebase/init.json', 'https://zerog-hub.web.app/__/firebase/init.json'];
+  let ultimoErro = 'Configuração de autenticação (FIREBASE_WEB_API_KEY) ausente no servidor.';
+  for (let i = 0; i < urls.length; i++) {
+    try {
+      const resp = UrlFetchApp.fetch(urls[i], { muteHttpExceptions: true });
+      const code = resp.getResponseCode();
+      if (code === 200) {
+        const json = JSON.parse(resp.getContentText() || '{}');
+        const key = String(json.apiKey || '').trim();
+        if (json.projectId === 'portal-zerog' && key.indexOf('AIza') === 0) {
+          props.setProperty('FIREBASE_WEB_API_KEY', key);
+          return { apiKey: key, erro: '' };
+        }
+        ultimoErro = 'init.json inválido em ' + urls[i];
+      } else {
+        ultimoErro = 'HTTP ' + code + ' ao consultar init.json';
+      }
+    } catch (e) {
+      const msg = e && e.message ? e.message : String(e);
+      if (msg.indexOf('permissions') !== -1 || msg.indexOf('external_request') !== -1) {
+        ultimoErro = 'Permissão UrlFetchApp (script.external_request) não autorizada no Apps Script.';
+      } else {
+        ultimoErro = 'Erro ao inicializar FIREBASE_WEB_API_KEY: ' + msg;
+      }
+    }
+  }
+  return { apiKey: '', erro: ultimoErro };
+}
+
+/**
  * Validação fail-closed do Firebase ID Token via Identity Toolkit accounts:lookup.
  */
 function validarAdminFirebaseToken_(idToken) {
-  const apiKey = String(PropertiesService.getScriptProperties().getProperty('FIREBASE_WEB_API_KEY') || '').trim();
+  const cfg = obterFirebaseWebApiKey_();
+  const apiKey = cfg.apiKey;
   if (!apiKey) {
-    return { autorizado: false, erro: 'Configuração de autenticação (FIREBASE_WEB_API_KEY) ausente no servidor.' };
+    return { autorizado: false, erro: cfg.erro || 'Configuração de autenticação (FIREBASE_WEB_API_KEY) ausente no servidor.' };
   }
 
   const token = String(idToken || '').trim();
@@ -1059,9 +1097,9 @@ function obterOperacoesVigentes_(ss) {
   return lista;
 }
 
-function contarIntegrantesEquipe_(cmt, mot, ptr, desp) {
+function contarIntegrantesEquipe_(cmt, mot, ptr, ptr2, desp) {
   let count = 0;
-  [cmt, mot, ptr, desp].forEach(function (v) {
+  [cmt, mot, ptr, ptr2, desp].forEach(function (v) {
     if (v && String(v).trim() !== '') count++;
   });
   return count;
@@ -1108,6 +1146,7 @@ function obterDadosPlantao_(ss) {
       const cmt = String(obterValorCol_(row, hMap, 'CMT_ou_Titular') || '').trim();
       const motorista = String(obterValorCol_(row, hMap, 'Motorista') || '').trim();
       const patrulheiro = String(obterValorCol_(row, hMap, 'Patrulheiro') || '').trim();
+      const patrulheiro2 = String(obterValorCol_(row, hMap, 'Patrulheiro_2') || '').trim();
       const despachante = String(obterValorCol_(row, hMap, 'Despachante') || '').trim();
       const kmIniRaw = obterValorCol_(row, hMap, 'KM_Inicial');
       const kmInicialVal = (kmIniRaw === '' || kmIniRaw === null || kmIniRaw === undefined)
@@ -1128,9 +1167,10 @@ function obterDadosPlantao_(ss) {
         cmt: cmt,
         motorista: motorista,
         patrulheiro: patrulheiro,
+        patrulheiro2: patrulheiro2,
         despachante: despachante,
         telefoneFuncional: String(obterValorCol_(row, hMap, 'Telefone_Funcional') || '').trim(),
-        efetivoCount: contarIntegrantesEquipe_(cmt, motorista, patrulheiro, despachante)
+        efetivoCount: contarIntegrantesEquipe_(cmt, motorista, patrulheiro, patrulheiro2, despachante)
       });
     }
   }
@@ -1156,6 +1196,7 @@ function obterDadosPlantao_(ss) {
       equipesPorCmt[cmt] = {
         motorista: String(obterValorCol_(row, hMap, 'Motorista') || '').trim(),
         patrulheiro: String(obterValorCol_(row, hMap, 'Patrulheiro') || '').trim(),
+        patrulheiro2: String(obterValorCol_(row, hMap, 'Patrulheiro_2') || '').trim(),
         despachante: String(obterValorCol_(row, hMap, 'Despachante') || '').trim()
       };
     }
@@ -1214,6 +1255,7 @@ function salvarAssuncao(dados) {
         cmt:              eq.cmt,
         motorista:        eq.motorista,
         patrulheiro:      eq.patrulheiro,
+        patrulheiro2:     eq.patrulheiro2,
         despachante:      eq.despachante
       };
       resultados.push(salvarUmaEquipeAssuncao_(sheetPlantao, hMapPlantao, sheetGuarnicao, hMapGuarnicao, item));
@@ -1299,6 +1341,7 @@ function salvarUmaEquipeAssuncao_(sheetPlantao, hMapPlantao, sheetGuarnicao, hMa
     CMT_ou_Titular: String(dados.cmt || '').trim(),
     Motorista: String(dados.motorista || '').trim(),
     Patrulheiro: String(dados.patrulheiro || '').trim(),
+    Patrulheiro_2: String(dados.patrulheiro2 || '').trim(),
     Despachante: String(dados.despachante || '').trim(),
     Telefone_Funcional: String(dados.telefone || '').trim()
   };
@@ -1336,6 +1379,7 @@ function salvarUmaEquipeAssuncao_(sheetPlantao, hMapPlantao, sheetGuarnicao, hMa
     { nome: dados.cmt, funcao: 'Comandante' },
     { nome: dados.motorista, funcao: 'Motorista' },
     { nome: dados.patrulheiro, funcao: 'Patrulheiro' },
+    { nome: dados.patrulheiro2, funcao: 'Patrulheiro' },
     { nome: dados.despachante, funcao: 'Despachante' }
   ];
 
@@ -1954,6 +1998,7 @@ function remanejarPolicial_(body) {
         cmt: novaFuncao === 'Comandante' ? policial : (nova.cmt || ''),
         motorista: novaFuncao === 'Motorista' ? policial : (nova.motorista || ''),
         patrulheiro: novaFuncao === 'Patrulheiro' ? policial : (nova.patrulheiro || ''),
+        patrulheiro2: nova.patrulheiro2 || '',
         despachante: novaFuncao === 'Despachante' ? policial : (nova.despachante || ''),
         telefone: nova.telefone || ''
       });

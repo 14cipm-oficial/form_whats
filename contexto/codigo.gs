@@ -382,6 +382,136 @@ function doGet(e) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
+// =========================================================================
+// ENDPOINT ENDURECIDO (zerog.com.br/eventos) - FIREBASE ID TOKEN FAIL-CLOSED
+// =========================================================================
+
+function obterFirebaseWebApiKeyEventos_() {
+  var props = PropertiesService.getScriptProperties();
+  var apiKey = String(props.getProperty('FIREBASE_WEB_API_KEY') || '').trim();
+  if (apiKey) return apiKey;
+
+  try {
+    var resp = UrlFetchApp.fetch('https://zerog.com.br/__/firebase/init.json', { muteHttpExceptions: true });
+    if (resp.getResponseCode() === 200) {
+      var json = JSON.parse(resp.getContentText() || '{}');
+      var key = String(json.apiKey || '').trim();
+      if (json.projectId === 'portal-zerog' && key.indexOf('AIza') === 0) {
+        props.setProperty('FIREBASE_WEB_API_KEY', key);
+        return key;
+      }
+    }
+  } catch (e) {}
+  return '';
+}
+
+function validarFirebaseTokenEventos_(idToken) {
+  var apiKey = obterFirebaseWebApiKeyEventos_();
+  if (!apiKey) {
+    return { valido: false, erro: 'Configuração FIREBASE_WEB_API_KEY ausente no servidor.' };
+  }
+  var token = String(idToken || '').trim();
+  if (!token) {
+    return { valido: false, erro: 'Token de autenticação não enviado.' };
+  }
+  var partes = token.split('.');
+  if (partes.length !== 3) {
+    return { valido: false, erro: 'Token JWT inválido.' };
+  }
+
+  var exp = 0;
+  try {
+    var payloadBytes = Utilities.base64DecodeWebSafe(partes[1]);
+    var payloadJson = Utilities.newBlob(payloadBytes).getDataAsString('UTF-8');
+    var payload = JSON.parse(payloadJson);
+    exp = Number(payload && payload.exp) || 0;
+  } catch (e) {
+    return { valido: false, erro: 'Token JWT malformado.' };
+  }
+
+  var nowSec = Math.floor(Date.now() / 1000);
+  if (exp > 0 && exp <= nowSec) {
+    return { valido: false, erro: 'Sessão expirada. Faça login novamente.' };
+  }
+
+  var ttlCache = exp > 0 ? Math.min(300, Math.max(0, exp - nowSec - 5)) : 60;
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token);
+  var hashHex = digest.map(function (b) {
+    var v = b < 0 ? b + 256 : b;
+    return ('0' + v.toString(16)).slice(-2);
+  }).join('');
+  var cacheKey = 'EVT_AUTH_' + hashHex;
+  var cache = CacheService.getScriptCache();
+
+  if (ttlCache > 0) {
+    var emailCache = cache.get(cacheKey);
+    if (emailCache) {
+      return { valido: true, email: emailCache };
+    }
+  }
+
+  try {
+    var url = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey);
+    var resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ idToken: token }),
+      muteHttpExceptions: true
+    });
+    if (resp.getResponseCode() !== 200) {
+      return { valido: false, erro: 'Falha ao validar sessão Google.' };
+    }
+    var json = JSON.parse(resp.getContentText() || '{}');
+    var user = (json.users && json.users[0]) ? json.users[0] : null;
+    if (!user || user.emailVerified !== true || !user.email) {
+      return { valido: false, erro: 'Conta Google não verificada.' };
+    }
+    var email = String(user.email).trim().toLowerCase();
+    if (ttlCache > 0) {
+      cache.put(cacheKey, email, ttlCache);
+    }
+    return { valido: true, email: email };
+  } catch (err) {
+    return { valido: false, erro: 'Erro ao validar token no servidor.' };
+  }
+}
+
+function doPost(e) {
+  try {
+    var body = {};
+    if (e && e.postData && e.postData.contents) {
+      body = JSON.parse(e.postData.contents);
+    }
+    var auth = validarFirebaseTokenEventos_(body && body.idToken);
+    if (!auth.valido) {
+      return ContentService.createTextOutput(JSON.stringify({
+        erro: auth.erro || 'Acesso restrito. Faça login com sua conta Google autorizada.',
+        requerLogin: true
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    var checagem = verificarAutorizacao(auth.email);
+    if (!checagem.autorizado) {
+      return ContentService.createTextOutput(JSON.stringify({
+        erro: 'Acesso não autorizado para o e-mail: ' + auth.email + '. Seu e-mail não consta no grupo da 14ª CIPM nem na aba Autorizados da planilha.',
+        naoAutorizado: true,
+        email: auth.email,
+        detalhes: checagem.motivo
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    var dados = obterOcorrencias();
+    dados.usuario = auth.email;
+    dados.origemAuth = checagem.origem;
+    return ContentService.createTextOutput(JSON.stringify(dados))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      erro: err && err.message ? err.message : String(err)
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
 // ================= FUNÇÃO DE DIAGNÓSTICO DO GOOGLE GROUPS =================
 // Execute esta função diretamente pelo botão 'Executar' do Apps Script para ver o log exato
 function testarDiagnosticoGrupo() {

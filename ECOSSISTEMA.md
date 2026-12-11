@@ -69,8 +69,10 @@ flowchart TD
 * **Link de Acesso:** [Abrir Planilha Equipe de Serviço e Policial Padrão](https://docs.google.com/spreadsheets/d/18kLtJLfhy7jijao-VTz1t0lpkpYq00YyuPE_7yVefmA/edit?gid=0#gid=0)
 * **Abas e Estrutura:**
   1. **`todo_efetivo`**: Cópia/espelho do efetivo da unidade para alimentar os formulários operacionais.
-  2. **`Registro_Plantao`**: 1 linha por turno/viatura (ID_Turno, Data, Hora, Fração, Posto, Placa, Prefixo, KM, Equipe, Produtividade).
-  3. **`Guarnicao_Policial`**: Tabela-ponte vertical (1 linha por policial por turno com flag `Pontua_Equipe_VTR`). Cruza os registros com os dados de produtividade para consolidar os pontos de cada policial.
+  2. **`Registro_Plantao`** *(em testes: `Registro_Plantao_Teste`, 21 cols)*: 1 linha por turno/equipe (inclui `Patrulheiro_2`, remoção dos 4 contadores obsoletos, `KM_Final` opcional).
+  3. **`Guarnicao_Policial`** *(em testes: `Guarnicao_Policial_Teste`, 9 cols)*: Tabela-ponte vertical com `Pontua_Equipe_VTR`, `Hora_Inicio` e `Hora_Fim` para remanejamentos.
+  4. **`Resumo_Diario_Teste`** *(36 cols)*: 29 colunas oficiais do Resumo Diário + 7 metadados (`ID_Resumo`, `ID_Turno`, `Data_Servico`, `Posto_Equipe`, `VTR_Placa`, `Origem_Lancamento`, `STATUS_SISTEMA`).
+  5. **`Config_Operacoes`** *(4 cols)*: Cadastro centralizado de Operações Vigentes (`Nome`, `Data_Inicio`, `Data_Fim`, `Ativa`).
 
 ---
 
@@ -192,9 +194,10 @@ Para replicar este ecossistema em outra OPM (Batalhão, Companhia Independente, 
 | **Categoria: Sistemas da Escola** | `https://zerog.com.br/escola` *(ativo em `/escola`)* | Firebase Hosting (`zerog-hub`) — tema Azul Neon | ✅ No ar em `zerog-hub.web.app/escola` |
 | **Categoria: Projetos Comerciais** | `https://zerog.com.br/comerciais` *(ativo em `/comerciais`)* | Firebase Hosting (`zerog-hub`) — tema Âmbar/Dourado Neon | ✅ No ar em `zerog-hub.web.app/comerciais` (linka o AVA) |
 | **Portal ZeroG — AVA de Aulas** | [`https://portal-zerog.web.app/login`](https://portal-zerog.web.app/login) *(futuro: `ava.zerog.com.br`)* | Firebase Hosting site padrão (`portal-zerog`) + Repo `ProjectSelus/PortalZeroG` + Firestore (`Users`, `Modulos`, `Lessons`, `Auditoria`) | ✅ No ar (preservado via Multisite) |
-| **Resumo Diário da Viatura** | [`https://relatorio.zerog.com.br/`](https://relatorio.zerog.com.br/) | GitHub Pages (`14cipm-oficial/form_whats`) — `CNAME -> projectselus.github.io` | ✅ No ar |
-| **Escala & Solicitações de Serviço (SS)** | [`https://relatorio.zerog.com.br/eventos`](https://relatorio.zerog.com.br/eventos) | GitHub Pages (`14cipm-oficial/form_whats/eventos`) | ✅ No ar |
-| **Assunção & Encerramento de Plantão** | [`https://zerog.com.br/assuncao`](https://zerog.com.br/assuncao) *(ativo em `zerog-hub.web.app/assuncao`)* | Firebase Hosting (`zerog-hub`, `public/assuncao/index.html`) consumindo a API JSON de `leitura_assuncao_servico` via `fetch` | ✅ No ar |
+| **Resumo Diário da Viatura (Legado)** | [`https://relatorio.zerog.com.br/`](https://relatorio.zerog.com.br/) | GitHub Pages (`14cipm-oficial/form_whats`) — `CNAME -> projectselus.github.io` | ✅ Em Produção Vigente |
+| **Escala & Solicitações de Serviço (SS) — Novo** | [`https://zerog.com.br/eventos`](https://zerog.com.br/eventos) *(redirect legado `/eventos/adm` → `/adm`)* | Firebase Hosting (`zerog-hub`, `public/eventos/index.html`) + Firebase Auth | ✅ Migrado |
+| **Assunção & Resumo Diário (Unificado)** | [`https://zerog.com.br/assuncao`](https://zerog.com.br/assuncao) *(MODO_TESTE = true)* | Firebase Hosting (`zerog-hub`, `public/assuncao/index.html`) + API JSON `leitura_assuncao_servico` (`Index.html` GAS redireciona para cá) | ✅ Em Testes (`*_Teste`) |
+| **Painel ADM Unificado** | [`https://zerog.com.br/adm`](https://zerog.com.br/adm) | Firebase Hosting (`zerog-hub`, `public/adm/index.html`) + Firebase Auth (`actiber@gmail.com`) | ✅ Implantado |
 | **Policial Padrão (Gestão P3 & Auditoria)** | `https://zerog.com.br/policial-padrao` *(ativo em `zerog-hub.web.app/policial-padrao`)* | React + Vite + TypeScript (`policial-padrao`) buildado em `portal-zerog/public/policial-padrao/` + Firebase | ✅ No ar em `zerog-hub.web.app/policial-padrao` |
 | **Policial Padrão — Placar da Tropa (Consulta)** | `https://zerog.com.br/policial-padrao/placar` *(ativo em `zerog-hub.web.app/policial-padrao/placar`)* | SPA React (`/placar`) com snapshot sanitizado + Login Google validado em `14cipm-geral@googlegroups.com` | ✅ No ar em `zerog-hub.web.app/policial-padrao/placar` |
 

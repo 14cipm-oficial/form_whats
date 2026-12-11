@@ -8,9 +8,10 @@ Sistema web mobile-first desenvolvido para a **14ª Companhia Independente de Po
 
 | Módulo | Acesso | Descrição |
 |---|---|---|
-| **Resumo Diário de Ocorrências** | [relatorio.zerog.com.br](https://relatorio.zerog.com.br) | Formulário de produtividade da viatura com validações automáticas, detalhamento de veículos, mandados e envio para o WhatsApp e planilha. |
-| **Assunção e Encerramento (Plantão)** | [zerog.com.br/assuncao](https://zerog.com.br/assuncao) | Cadastro da guarnição (CMT, motorista, patrulheiro, despachante), controle de KM, registro de produtividade e alimentação automática do "Policial Padrão". |
-| **Painel de Eventos e Escalas (SS)** | [relatorio.zerog.com.br/eventos](https://relatorio.zerog.com.br/eventos) | Painel das Solicitações de Serviço (SS) e policiamento escolar com alarme sonoro aos 20 minutos de antecedência e geração de impressão. |
+| **Resumo Diário de Ocorrências (Legado)** | [relatorio.zerog.com.br](https://relatorio.zerog.com.br) | Formulário legado em produção vigente durante os testes da nova versão unificada. |
+| **Assunção & Resumo Diário (Unificado)** | [zerog.com.br/assuncao](https://zerog.com.br/assuncao) | Frontend único de assunção por guarnição (até 4 policiais, postos sem VTR) e Resumo Diário por RP (`MODO_TESTE = true` em `*_Teste`). |
+| **Painel de Eventos e Escalas (SS)** | [zerog.com.br/eventos](https://zerog.com.br/eventos) | Painel das Solicitações de Serviço (SS) e policiamento escolar com Firebase Auth e alarme configurável. |
+| **Painel ADM Unificado** | [zerog.com.br/adm](https://zerog.com.br/adm) | Auditoria e consolidação de Resumos Diários, Escala Centralizada 14ª CIPM, remanejamento temporal, Operações Vigentes e alarmes. |
 
 ---
 
