@@ -676,6 +676,9 @@ function configurarFirebaseWebApiKey(apiKey) {
  * dispara os consentimentos de UrlFetchApp, Planilhas e Google Groups e grava FIREBASE_WEB_API_KEY.
  */
 function autorizarConexaoFirebase() {
+  if (typeof ScriptApp !== 'undefined' && typeof ScriptApp.requireAllScopes === 'function') {
+    ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
+  }
   const cfg = obterFirebaseWebApiKey_();
   if (!cfg.apiKey) {
     throw new Error(cfg.erro || 'Não foi possível obter FIREBASE_WEB_API_KEY.');
