@@ -1166,6 +1166,46 @@ function formatarTelefone_(tel) {
   return str;
 }
 
+function normalizarPrefixoVtr_(val, displayVal) {
+  const disp = String(displayVal || '').trim();
+  if (/^\d{2}\.\d{3,5}$/.test(disp)) return disp;
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    const strBr = (typeof Utilities !== 'undefined' && Utilities.formatDate)
+      ? Utilities.formatDate(val, FUSO_HORARIO, 'dd/MM/yyyy')
+      : (String(val.getDate()).padStart(2, '0') + '/' + String(val.getMonth() + 1).padStart(2, '0') + '/' + String(val.getFullYear()));
+    const md = strBr.match(/^01\/(\d{2})\/(\d{4})$/);
+    if (md && (Number(md[2]) >= 2100 || Number(md[2]) < 1950)) {
+      return md[1] + '.' + md[2];
+    }
+    if (disp) return disp;
+    return strBr;
+  }
+  const s = String(val || '').trim();
+  const m = s.match(/^01\/(\d{2})\/(\d{4})(?:\s+\d{2}:\d{2}:\d{2})?$/);
+  if (m && (Number(m[2]) >= 2100 || Number(m[2]) < 1950)) {
+    return m[1] + '.' + m[2];
+  }
+  return s || disp;
+}
+
+function normalizarHoraTexto_(val, displayVal) {
+  const disp = String(displayVal || '').trim();
+  const mdDisp = disp.match(/^(\d{1,2}):(\d{2})/);
+  if (mdDisp) {
+    return mdDisp[1].padStart(2, '0') + ':' + mdDisp[2];
+  }
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    if (typeof Utilities !== 'undefined' && Utilities.formatDate) {
+      return Utilities.formatDate(val, FUSO_HORARIO, 'HH:mm');
+    }
+    return String(val.getHours()).padStart(2, '0') + ':' + String(val.getMinutes()).padStart(2, '0');
+  }
+  const s = String(val || '').trim();
+  const m = s.match(/(\d{1,2}):(\d{2})/);
+  if (m) return m[1].padStart(2, '0') + ':' + m[2];
+  return disp || s;
+}
+
 function listarEfetivo_(ss) {
   const sheet = ss.getSheetByName(ABA_EFETIVO);
   if (!sheet || sheet.getLastRow() < 2) return [];
@@ -1236,6 +1276,46 @@ function formatarDataIsoCelula_(valor) {
   return str;
 }
 
+function normalizarPrefixoVtr_(val, displayVal) {
+  const disp = String(displayVal || '').trim();
+  if (/^\d{2}\.\d{3,5}$/.test(disp)) return disp;
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    const strBr = (typeof Utilities !== 'undefined' && Utilities.formatDate)
+      ? Utilities.formatDate(val, FUSO_HORARIO, 'dd/MM/yyyy')
+      : (String(val.getDate()).padStart(2, '0') + '/' + String(val.getMonth() + 1).padStart(2, '0') + '/' + String(val.getFullYear()));
+    const md = strBr.match(/^01\/(\d{2})\/(\d{4})$/);
+    if (md && (Number(md[2]) >= 2100 || Number(md[2]) < 1950)) {
+      return md[1] + '.' + md[2];
+    }
+    if (disp) return disp;
+    return strBr;
+  }
+  const s = String(val || '').trim();
+  const m = s.match(/^01\/(\d{2})\/(\d{4})(?:\s+\d{2}:\d{2}:\d{2})?$/);
+  if (m && (Number(m[2]) >= 2100 || Number(m[2]) < 1950)) {
+    return m[1] + '.' + m[2];
+  }
+  return s || disp;
+}
+
+function normalizarHoraTexto_(val, displayVal) {
+  const disp = String(displayVal || '').trim();
+  const mdDisp = disp.match(/^(\d{1,2}):(\d{2})/);
+  if (mdDisp) {
+    return mdDisp[1].padStart(2, '0') + ':' + mdDisp[2];
+  }
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    if (typeof Utilities !== 'undefined' && Utilities.formatDate) {
+      return Utilities.formatDate(val, FUSO_HORARIO, 'HH:mm');
+    }
+    return String(val.getHours()).padStart(2, '0') + ':' + String(val.getMinutes()).padStart(2, '0');
+  }
+  const s = String(val || '').trim();
+  const m = s.match(/(\d{1,2}):(\d{2})/);
+  if (m) return m[1].padStart(2, '0') + ':' + m[2];
+  return disp || s;
+}
+
 function parseBooleano_(val) {
   if (val === true || val === 1) return true;
   if (val === false || val === 0 || val === null || val === undefined) return false;
@@ -1301,12 +1381,15 @@ function obterDadosPlantao_(ss) {
     return { turnosAbertos: turnosAbertos, kmPorVtr: kmPorVtr, equipesPorCmt: equipesPorCmt };
   }
 
-  const dados = sheet.getDataRange().getValues();
+  const rangePlantao = sheet.getDataRange();
+  const dados = rangePlantao.getValues();
+  const dadosDisp = rangePlantao.getDisplayValues();
   const hMap = mapearCabecalhos_(dados[0]);
   const turnosJaComResumo = coletarTurnosComResumo_(ss);
 
   for (let i = 1; i < dados.length; i++) {
     const row = dados[i];
+    const rowDisp = dadosDisp[i] || [];
     const idTurno = String(obterValorCol_(row, hMap, 'ID_Turno') || '').trim();
     if (!idTurno) continue;
 
@@ -1325,12 +1408,12 @@ function obterDadosPlantao_(ss) {
       turnosAbertos.push({
         idTurno: idTurno,
         data: formatarDataCelula_(obterValorCol_(row, hMap, 'Data_Servico')),
-        horaAssuncao: String(obterValorCol_(row, hMap, 'Hora_Assuncao') || '').trim(),
+        horaAssuncao: normalizarHoraTexto_(obterValorCol_(row, hMap, 'Hora_Assuncao'), obterValorCol_(rowDisp, hMap, 'Hora_Assuncao')) || '08:00',
         fracao: String(obterValorCol_(row, hMap, 'Fracao') || '').trim(),
         posto: String(obterValorCol_(row, hMap, 'Posto_Equipe') || '').trim(),
         regime: String(obterValorCol_(row, hMap, 'Regime') || '24h').trim(),
         vtr: String(obterValorCol_(row, hMap, 'VTR_Placa') || '').trim(),
-        vtrPrefixo: String(obterValorCol_(row, hMap, 'VTR_Prefixo') || '').trim(),
+        vtrPrefixo: normalizarPrefixoVtr_(obterValorCol_(row, hMap, 'VTR_Prefixo'), obterValorCol_(rowDisp, hMap, 'VTR_Prefixo')),
         kmInicial: kmInicialVal,
         materialCarga: String(obterValorCol_(row, hMap, 'Material_Carga') || 'S/A').trim(),
         cmt: cmt,
@@ -1543,6 +1626,14 @@ function salvarUmaEquipeAssuncao_(sheetPlantao, hMapPlantao, sheetGuarnicao, hMa
     const novaLinhaP = construirLinhaPorCabecalho_(hMapPlantao, camposPlantao);
     sheetPlantao.appendRow(novaLinhaP);
   }
+
+  const linhaGravada = linhaPlantaoAlvo > -1 ? linhaPlantaoAlvo : sheetPlantao.getLastRow();
+  ['Data_Servico', 'Hora_Assuncao', 'VTR_Prefixo', 'Telefone_Funcional'].forEach(function (colTexto) {
+    const cIdx = resolverIndiceColuna_(hMapPlantao, colTexto);
+    if (cIdx >= 0) {
+      sheetPlantao.getRange(linhaGravada, cIdx + 1).setNumberFormat('@').setValue(String(camposPlantao[colTexto] || ''));
+    }
+  });
 
   const equipe = [
     { nome: dados.cmt, funcao: 'Comandante' },
@@ -1939,17 +2030,29 @@ function getAdminDados_(body) {
 
   const plantoes = [];
   if (sheetPlantao.getLastRow() > 1) {
-    const dadosP = sheetPlantao.getDataRange().getValues();
+    const rangeP = sheetPlantao.getDataRange();
+    const dadosP = rangeP.getValues();
+    const dadosPDisp = rangeP.getDisplayValues();
     const hMapP = garantirCabecalhos_(sheetPlantao, CABECALHOS_PLANTAO);
     for (let i = 1; i < dadosP.length; i++) {
       const dataBr = formatarDataCelula_(obterValorCol_(dadosP[i], hMapP, 'Data_Servico'));
       if (dataFiltro && dataBr !== dataFiltro) continue;
+      const dispRowP = dadosPDisp[i] || [];
       const objP = {};
       CABECALHOS_PLANTAO.forEach(function (col) {
         const val = obterValorCol_(dadosP[i], hMapP, col);
-        objP[col] = (val instanceof Date && !isNaN(val.getTime()))
-          ? Utilities.formatDate(val, FUSO_HORARIO, col === 'Data_Servico' ? 'dd/MM/yyyy' : 'dd/MM/yyyy HH:mm:ss')
-          : val;
+        const dispVal = obterValorCol_(dispRowP, hMapP, col);
+        if (col === 'VTR_Prefixo') {
+          objP[col] = normalizarPrefixoVtr_(val, dispVal);
+        } else if (col === 'Hora_Assuncao') {
+          objP[col] = normalizarHoraTexto_(val, dispVal) || '08:00';
+        } else if (col === 'Data_Servico') {
+          objP[col] = formatarDataCelula_(val);
+        } else {
+          objP[col] = (val instanceof Date && !isNaN(val.getTime()))
+            ? Utilities.formatDate(val, FUSO_HORARIO, 'dd/MM/yyyy HH:mm:ss')
+            : val;
+        }
       });
       plantoes.push(objP);
     }
@@ -1957,17 +2060,25 @@ function getAdminDados_(body) {
 
   const guarnicoes = [];
   if (sheetGuarnicao.getLastRow() > 1) {
-    const dadosG = sheetGuarnicao.getDataRange().getValues();
+    const rangeG = sheetGuarnicao.getDataRange();
+    const dadosG = rangeG.getValues();
+    const dadosGDisp = rangeG.getDisplayValues();
     const hMapG = garantirCabecalhos_(sheetGuarnicao, CABECALHOS_GUARNICAO);
     for (let i = 1; i < dadosG.length; i++) {
       const dataBrG = formatarDataCelula_(obterValorCol_(dadosG[i], hMapG, 'Data_Servico'));
       if (dataFiltro && dataBrG !== dataFiltro) continue;
+      const dispRowG = dadosGDisp[i] || [];
       const objG = {};
       CABECALHOS_GUARNICAO.forEach(function (col) {
         const val = obterValorCol_(dadosG[i], hMapG, col);
-        objG[col] = (val instanceof Date && !isNaN(val.getTime()))
-          ? Utilities.formatDate(val, FUSO_HORARIO, 'dd/MM/yyyy')
-          : val;
+        const dispVal = obterValorCol_(dispRowG, hMapG, col);
+        if (col === 'Hora_Inicio' || col === 'Hora_Fim') {
+          objG[col] = normalizarHoraTexto_(val, dispVal);
+        } else {
+          objG[col] = (val instanceof Date && !isNaN(val.getTime()))
+            ? Utilities.formatDate(val, FUSO_HORARIO, 'dd/MM/yyyy')
+            : val;
+        }
       });
       guarnicoes.push(objG);
     }
