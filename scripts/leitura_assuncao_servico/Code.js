@@ -2241,27 +2241,64 @@ function remanejarPolicial_(body) {
     const sheetGuarnicao = obterOuCriarAba_(ss, ABA_GUARNICAO, CABECALHOS_GUARNICAO);
     const hMapG = garantirCabecalhos_(sheetGuarnicao, CABECALHOS_GUARNICAO);
 
-    // 1. Define Hora_Fim na guarnição de origem
-    if (sheetGuarnicao.getLastRow() > 1) {
-      const dadosG = sheetGuarnicao.getDataRange().getValues();
-      for (let i = 1; i < dadosG.length; i++) {
-        const gId = String(obterValorCol_(dadosG[i], hMapG, 'ID_Turno')).trim();
-        const gPol = String(obterValorCol_(dadosG[i], hMapG, 'Policial')).trim();
-        const gFim = String(obterValorCol_(dadosG[i], hMapG, 'Hora_Fim')).trim();
-        if (gId === idTurnoOrigem && gPol.toLowerCase() === policial.toLowerCase() && !gFim) {
-          atualizarCamposNaLinha_(sheetGuarnicao, i + 1, hMapG, { Hora_Fim: horarioCorte });
-          break;
-        }
+    const dadosG = sheetGuarnicao.getLastRow() > 1 ? sheetGuarnicao.getDataRange().getValues() : [];
+
+    // 1. Localiza linha ativa na guarnição de origem antes de qualquer escrita (idempotência)
+    let linhaOrigemEncontrada = -1;
+    for (let i = 1; i < dadosG.length; i++) {
+      const gId = String(obterValorCol_(dadosG[i], hMapG, 'ID_Turno')).trim();
+      const gPol = String(obterValorCol_(dadosG[i], hMapG, 'Policial')).trim();
+      const gFim = String(obterValorCol_(dadosG[i], hMapG, 'Hora_Fim')).trim();
+      if (gId === idTurnoOrigem && gPol.toLowerCase() === policial.toLowerCase() && !gFim) {
+        linhaOrigemEncontrada = i + 1;
+        break;
       }
     }
+    if (linhaOrigemEncontrada === -1) {
+      return { sucesso: false, erro: 'Policial já remanejado ou não encontrado ativo no turno de origem.' };
+    }
 
-    // 2. Determina turno de destino (existente ou novo)
+    // 2. Valida destino existente (existência e ausência de duplicidade) antes de gravar
     let idTurnoDestino = String(p.idTurnoDestino || '').trim();
     let dataDestino = '';
     let fracaoDestino = '';
     let postoDestino = '';
     let placaDestino = '';
 
+    if (!p.criarNovoTurnoDestino && idTurnoDestino) {
+      for (let i = 1; i < dadosG.length; i++) {
+        const gId = String(obterValorCol_(dadosG[i], hMapG, 'ID_Turno')).trim();
+        const gPol = String(obterValorCol_(dadosG[i], hMapG, 'Policial')).trim();
+        const gFim = String(obterValorCol_(dadosG[i], hMapG, 'Hora_Fim')).trim();
+        if (gId === idTurnoDestino && gPol.toLowerCase() === policial.toLowerCase() && !gFim) {
+          return { sucesso: false, erro: 'Este policial já está ativo no turno de destino.' };
+        }
+      }
+
+      const dadosP = sheetPlantao.getDataRange().getValues();
+      for (let i = 1; i < dadosP.length; i++) {
+        if (String(obterValorCol_(dadosP[i], hMapP, 'ID_Turno')).trim() === idTurnoDestino) {
+          dataDestino = formatarDataCelula_(obterValorCol_(dadosP[i], hMapP, 'Data_Servico'));
+          fracaoDestino = String(obterValorCol_(dadosP[i], hMapP, 'Fracao') || '').trim();
+          postoDestino = String(obterValorCol_(dadosP[i], hMapP, 'Posto_Equipe') || '').trim();
+          placaDestino = String(obterValorCol_(dadosP[i], hMapP, 'VTR_Placa') || '').trim().toUpperCase();
+          break;
+        }
+      }
+      if (!dataDestino) {
+        return { sucesso: false, erro: 'Turno de destino não encontrado.' };
+      }
+    }
+
+    // 3. Define Hora_Fim como texto puro na guarnição de origem
+    const colHoraFimIdx = resolverIndiceColuna_(hMapG, 'Hora_Fim');
+    if (colHoraFimIdx >= 0) {
+      sheetGuarnicao.getRange(linhaOrigemEncontrada, colHoraFimIdx + 1).setNumberFormat('@').setValue(horarioCorte);
+    } else {
+      atualizarCamposNaLinha_(sheetGuarnicao, linhaOrigemEncontrada, hMapG, { Hora_Fim: horarioCorte });
+    }
+
+    // 4. Insere no destino (novo turno ou turno existente)
     if (p.criarNovoTurnoDestino && p.novaEquipe) {
       const nova = p.novaEquipe;
       const criado = salvarUmaEquipeAssuncao_(sheetPlantao, hMapP, sheetGuarnicao, hMapG, {
@@ -2283,31 +2320,23 @@ function remanejarPolicial_(body) {
         telefone: nova.telefone || ''
       });
       idTurnoDestino = criado.idTurno;
-      // Atualiza Hora_Inicio do policial recém-inserido
+      // Atualiza Hora_Inicio do policial recém-inserido como texto puro
       const dadosG2 = sheetGuarnicao.getDataRange().getValues();
+      const colHoraIniIdx = resolverIndiceColuna_(hMapG, 'Hora_Inicio');
       for (let i = dadosG2.length - 1; i >= 1; i--) {
         if (
           String(obterValorCol_(dadosG2[i], hMapG, 'ID_Turno')).trim() === idTurnoDestino &&
           String(obterValorCol_(dadosG2[i], hMapG, 'Policial')).trim().toLowerCase() === policial.toLowerCase()
         ) {
-          atualizarCamposNaLinha_(sheetGuarnicao, i + 1, hMapG, { Hora_Inicio: horarioCorte });
+          if (colHoraIniIdx >= 0) {
+            sheetGuarnicao.getRange(i + 1, colHoraIniIdx + 1).setNumberFormat('@').setValue(horarioCorte);
+          } else {
+            atualizarCamposNaLinha_(sheetGuarnicao, i + 1, hMapG, { Hora_Inicio: horarioCorte });
+          }
           break;
         }
       }
     } else if (idTurnoDestino) {
-      const dadosP = sheetPlantao.getDataRange().getValues();
-      for (let i = 1; i < dadosP.length; i++) {
-        if (String(obterValorCol_(dadosP[i], hMapP, 'ID_Turno')).trim() === idTurnoDestino) {
-          dataDestino = formatarDataCelula_(obterValorCol_(dadosP[i], hMapP, 'Data_Servico'));
-          fracaoDestino = String(obterValorCol_(dadosP[i], hMapP, 'Fracao') || '').trim();
-          postoDestino = String(obterValorCol_(dadosP[i], hMapP, 'Posto_Equipe') || '').trim();
-          placaDestino = String(obterValorCol_(dadosP[i], hMapP, 'VTR_Placa') || '').trim().toUpperCase();
-          break;
-        }
-      }
-      if (!dataDestino) {
-        return { sucesso: false, erro: 'Turno de destino não encontrado.' };
-      }
       const novaLinhaG = construirLinhaPorCabecalho_(hMapG, {
         ID_Turno: idTurnoDestino,
         Data_Servico: dataDestino,
@@ -2320,6 +2349,14 @@ function remanejarPolicial_(body) {
         Hora_Fim: ''
       });
       sheetGuarnicao.appendRow(novaLinhaG);
+      const linhaInseridaG = sheetGuarnicao.getLastRow();
+      ['Data_Servico', 'Hora_Inicio', 'Hora_Fim'].forEach(function (colTxt) {
+        const cIdx = resolverIndiceColuna_(hMapG, colTxt);
+        if (cIdx >= 0) {
+          const valCel = colTxt === 'Data_Servico' ? dataDestino : (colTxt === 'Hora_Inicio' ? horarioCorte : '');
+          sheetGuarnicao.getRange(linhaInseridaG, cIdx + 1).setNumberFormat('@').setValue(valCel);
+        }
+      });
     }
 
     SpreadsheetApp.flush();
