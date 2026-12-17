@@ -16,8 +16,8 @@ const agendaOperacoes = [
     },
    {
         nome: "Op. Força Total",
-        inicio: "2026-11-27",
-        fim: "2026-11-28"
+        inicio: "2026-12-18",
+        fim: "2026-12-20"
     },
     
     {
